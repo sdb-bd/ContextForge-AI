@@ -1,0 +1,25 @@
+modules:
+  jira:issuePanel:
+    - key: contextforge-issue-panel
+      resource: main
+      resolver:
+        function: resolver
+      viewportSize: xlarge
+      title: ContextForge Engineering Intelligence
+      description: Analyze engineering context, evidence, dependencies, and release risk.
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  function:
+    - key: resolver
+      handler: backend/index.handler
+resources:
+  - key: main
+    path: src/frontend
+    tunnel:
+      port: 3000
+app:
+  runtime:
+    name: nodejs22.x
+  id: ari:cloud:ecosystem::app/7d6e1b55-677a-4ccd-9d72-f63f5176995c
+permissions:
+  scopes:
+    - read:jira-work
