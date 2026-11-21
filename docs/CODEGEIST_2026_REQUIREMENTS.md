@@ -32,7 +32,7 @@ The five equally weighted judging criteria are treated as an internal delivery m
 
 | Criterion | Required evidence | Acceptance checklist |
 |---|---|---|
-| Technological Implementation | Real Forge resolver, Jira API call, validation, graph, evidence, security boundaries | Live Jira issue retrieval; real permission states; deployment/install evidence; 25 local tests |
+| Technological Implementation | Real Forge resolver, Jira API call, validation, graph, evidence, security boundaries | Live Jira issue retrieval; real permission states; deployment/install evidence; 41 local tests |
 | Design | Clear issue panel, graph, evidence and risk states | Accessible, responsive UI; no empty or misleading states; evidence navigation |
 | Potential Impact | Engineering workflow benefit and measurable use case | Problem statement; demo scenario; outcome examples from real issues |
 | Innovation/Idea | Evidence-first engineering context rather than generic issue summary | Explainability, provenance, context completeness, impact and readiness strategy |

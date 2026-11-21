@@ -3,33 +3,16 @@ import { createRoot } from "react-dom/client";
 import { invoke, view } from "@forge/bridge";
 import { ReactFlow, Background, Controls, MiniMap, type Node, type Edge } from "@xyflow/react";
 import { z } from "zod";
+import { isTrustedAtlassianHttpsUrl, TrustedJiraEvidenceSchema } from "../../domain/contracts";
 import "@xyflow/react/dist/style.css";
 import "./styles.css";
+import { classifyJiraResolverResponse, initialJiraPanelState, successfulJiraPanelState, type JiraPanelLoadState } from "./state";
 
 interface Artifact {
   id: string;
   kind: string;
   title: string;
   source: string;
-}
-
-function isTrustedAtlassianHttpsUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    if (url.protocol !== "https:" ||
-        url.username !== "" ||
-        url.password !== "" ||
-        url.port !== "" ||
-        url.search !== "" ||
-        url.hash !== "" ||
-        url.hostname.endsWith(".")) return false;
-    const hostname = url.hostname.toLowerCase();
-    if (hostname.endsWith(".atlassian.net")) return hostname.length > ".atlassian.net".length;
-    if (hostname.endsWith(".jira.com")) return hostname.length > ".jira.com".length;
-    return false;
-  } catch {
-    return false;
-  }
 }
 
 const IssueContextSchema = z.object({
@@ -43,6 +26,9 @@ interface EvidenceRecord {
   connector: "jira";
   sourceUrl?: string;
   retrievedBy?: string;
+  sourceType: "jira_issue" | "jira_link" | "local_fixture" | "derived" | "inferred" | "unknown";
+  sourceIssueId?: string;
+  status: "confirmed" | "partial" | "missing" | "unverified";
 }
 
 interface IntelligenceResult {
@@ -51,7 +37,7 @@ interface IntelligenceResult {
   evidence: EvidenceRecord[];
   graph: { nodes: Array<Record<string, unknown>>; edges: unknown[] };
   completeness: { score: number; missing: string[] };
-  risk: Array<{ code: string; severity: "low" | "medium" | "high"; summary: string; evidenceArtifactIds: string[] }>;
+  risk: Array<{ code: string; severity: "low" | "medium" | "high"; summary: string; evidenceArtifactIds: string[]; basis: "source_confirmed" | "derived" | "inferred" | "missing_information" }>;
   impact: { dependencies: string[]; impacted: string[] };
   releaseReadiness: { status: "ready" | "blocked"; blockerCount: number };
 }
@@ -68,13 +54,7 @@ const IntelligenceResponseSchema = z.object({
     updatedAt: z.string().optional(),
     metadata: z.record(z.string(), z.unknown()).default({}),
   }),
-  evidence: z.array(z.object({
-    artifactId: z.string(),
-    observedAt: z.string(),
-    connector: z.literal("jira"),
-    sourceUrl: z.string().url().refine(isTrustedAtlassianHttpsUrl).optional(),
-    retrievedBy: z.string().optional(),
-  })),
+  evidence: z.array(TrustedJiraEvidenceSchema),
   graph: z.object({ nodes: z.array(z.record(z.string(), z.unknown())), edges: z.array(z.unknown()) }),
   completeness: z.object({ score: z.number(), missing: z.array(z.string()) }),
   risk: z.array(z.object({
@@ -82,23 +62,18 @@ const IntelligenceResponseSchema = z.object({
     severity: z.enum(["low", "medium", "high"]),
     summary: z.string(),
     evidenceArtifactIds: z.array(z.string()),
+    basis: z.enum(["source_confirmed", "derived", "inferred", "missing_information"]),
   })),
   impact: z.object({ dependencies: z.array(z.string()), impacted: z.array(z.string()) }),
   releaseReadiness: z.object({ status: z.enum(["ready", "blocked"]), blockerCount: z.number() }),
 });
 
-type LoadState =
-  | { kind: "loading"; message: string }
-  | { kind: "empty"; message: string }
-  | { kind: "forbidden"; message: string }
-  | { kind: "rate_limited"; message: string }
-  | { kind: "error"; message: string }
-  | { kind: "success"; message: string };
+type LoadState = JiraPanelLoadState;
 
 function App() {
   const [issueContext, setIssueContext] = useState<z.infer<typeof IssueContextSchema> | null>(null);
   const [result, setResult] = useState<IntelligenceResult | null>(null);
-  const [loadState, setLoadState] = useState<LoadState>({ kind: "loading", message: "Loading Jira issue context..." });
+  const [loadState, setLoadState] = useState<LoadState>(initialJiraPanelState());
 
   async function loadIssueIntelligence(issueContextValue: z.infer<typeof IssueContextSchema>) {
     setLoadState({ kind: "loading", message: "Retrieving Jira issue and building evidence..." });
@@ -121,20 +96,10 @@ function App() {
           return;
         }
         setResult(parsed.data as unknown as IntelligenceResult);
-        setLoadState({ kind: "success", message: "Evidence-based analysis complete" });
-      } else if (value.status === "forbidden") {
-        setLoadState({ kind: "forbidden", message: value.message });
-      } else if (value.status === "rate_limited") {
-        setLoadState({ kind: "rate_limited", message: value.message });
-      } else if (value.status === "not_found") {
-        setLoadState({ kind: "empty", message: value.message });
-      } else if (value.status === "invalid") {
-        setLoadState({ kind: "empty", message: value.message });
+        setLoadState(successfulJiraPanelState(parsed.data.completeness.missing.length));
       } else {
-        setLoadState({
-          kind: "error",
-          message: "message" in value ? value.message : "Jira issue intelligence could not be generated.",
-        });
+        const classified = classifyJiraResolverResponse(value);
+        if (classified) setLoadState(classified);
       }
     } catch (error) {
       setLoadState({
@@ -225,7 +190,25 @@ function App() {
                   <li key={finding.code}>
                     <strong>{finding.severity.toUpperCase()} · {finding.code}</strong>
                     <small>{finding.summary}</small>
+                    <small>Basis: {finding.basis.replaceAll("_", " ")}</small>
                     <small>Evidence: {finding.evidenceArtifactIds.join(", ")}</small>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {result && result.evidence.length > 0 && (
+            <>
+              <h2>Evidence provenance</h2>
+              <ul>
+                {result.evidence.map((evidence) => (
+                  <li key={`${evidence.artifactId}-${evidence.observedAt}`}>
+                    <strong>{evidence.sourceType} · {evidence.status}</strong>
+                    <small>{evidence.artifactId} · Retrieved {evidence.observedAt}</small>
+                    {evidence.sourceType === "jira_link" && (
+                      <small>Relationship observed in the retrieved Jira issue; linked issue record not independently fetched.</small>
+                    )}
+                    {evidence.sourceUrl && <a href={evidence.sourceUrl} target="_blank" rel="noreferrer">Open source evidence</a>}
                   </li>
                 ))}
               </ul>

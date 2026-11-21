@@ -39,12 +39,32 @@ Acceptance criteria:
 - [x] Frontend renders real result states (build verified)
 - [ ] Integration tests pass against a real Atlassian site
 - [x] Security unit tests pass
-- [x] Unit tests pass: 25
+- [x] Phase 1 historical unit tests pass: 25
+- [x] Phase 2 current unit tests pass: 50
 - [x] Typecheck passes
 - [x] Frontend build passes
 - [x] Production dependency audit passes
 - [x] Phase 1 search is Jira-only; Confluence, Bitbucket, Teamwork Graph, Rovo Agent, and MCP are deferred
 - [ ] Development toolchain audit risk resolved — temporary conditional acceptance documented
+
+## Phase 2 - Evidence and Context Engine
+
+Status: **IMPLEMENTATION COMPLETE / LIVE VERIFICATION BLOCKED**
+
+- [x] Engineering Context Graph implemented locally
+- [x] Jira issue-link relationship model implemented
+- [x] Evidence provenance and source classification implemented
+- [x] Context completeness and missing-context states implemented
+- [x] Dependency and impacted-node analysis implemented
+- [x] Risk and release-readiness basis labels implemented
+- [x] Partial-evidence frontend state implemented
+- [x] Graph limits and duplicate/conflict handling implemented
+- [x] Jira timeout, retry, and error classification implemented
+- [x] Local security and frontend-state tests pass
+- [ ] Live Jira retrieval and real issue-link evidence
+- [ ] Live permission, tenant, and deployment verification
+
+See [Phase 2 Completion Report](PHASE_2_COMPLETION_REPORT.md).
 
 ## Completed implementation
 
@@ -91,11 +111,13 @@ Acceptance criteria:
 - Remediation: frontend payloads now contain only issue key and optional issue ID; resolver input rejects extra tenant/site fields.
 - Evidence source URLs are constructed from the validated Jira API `self` field, with HTTPS Atlassian-host, userinfo, port, query, fragment, and hostname checks.
 - Tenant and invoking-account values remain backend resolver-context values and are required before retrieval.
-- Independent security review added stricter Jira response, evidence URL, and cross-tenant relationship coverage; 25 tests pass locally.
+- Independent security review added stricter Jira response, evidence URL, and cross-tenant relationship coverage; 50 current tests pass locally.
 - Live tenant, resolver-context, and Jira API behavior remains unverified.
 - Generic graph-analysis resolvers accept caller-supplied tenant-tagged graph data and require live/server-side verification before treating them as authoritative.
 
 ## Independent security review (2026-11-22)
+
+- Evidence provenance policy: missing fields remain unknown/unverified; derived, inferred, and local-fixture evidence cannot be confirmed; only trusted server-generated Jira issue/link evidence may be confirmed.
 
 - Previous source URL remediation: PASS with additional hardening.
 - Jira issue IDs and `self` URL paths are bound.

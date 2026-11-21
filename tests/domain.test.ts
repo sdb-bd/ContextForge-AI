@@ -1,12 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ArtifactSchema, EvidenceSchema } from "../src/domain/contracts";
+import {
+  ArtifactSchema,
+  CallerEvidenceSchema,
+  EvidenceSchema,
+  TrustedJiraEvidenceSchema,
+} from "../src/domain/contracts";
 import { ContextGraph } from "../src/domain/contextGraph";
 import { EvidenceEngine } from "../src/domain/evidence";
 import { assessRisk, releaseReadiness } from "../src/domain/intelligence";
 import { buildJiraIssueIntelligence } from "../src/domain/jiraIssueIntelligence";
 import { handleJiraIssueIntelligence } from "../src/backend/services/jiraIssueIntelligence";
-import { JiraConnectorError } from "../src/backend/connectors/jira";
+import { jiraRequest, JiraConnectorError } from "../src/backend/connectors/jira";
 import { parseJiraIssuePayload } from "../src/backend/connectors/jira";
 
 test("artifact contracts reject cross-tenant graph nodes", () => {
@@ -50,6 +55,154 @@ test("context graph rejects cross-tenant relationships", () => {
   }), /Tenant mismatch/);
 });
 
+test("context graph rejects duplicate conflicting artifacts and duplicate edges", () => {
+  const graph = new ContextGraph("tenant-a");
+  graph.addArtifact({
+    id: "jira:ENG-1",
+    tenantId: "tenant-a",
+    kind: "issue",
+    title: "Issue",
+    source: "jira",
+    sourceUrl: "https://tenant-a.atlassian.net/browse/ENG-1",
+    metadata: {},
+  });
+  assert.throws(() => graph.addArtifact({
+    id: "jira:ENG-1",
+    tenantId: "tenant-a",
+    kind: "repository",
+    title: "Conflicting duplicate",
+    source: "jira",
+    sourceUrl: "https://tenant-a.atlassian.net/browse/ENG-1",
+    metadata: {},
+  }), /Conflicting duplicate artifact/);
+
+  graph.addArtifact({
+    id: "jira:ENG-2",
+    tenantId: "tenant-a",
+    kind: "issue",
+    title: "Linked issue",
+    source: "jira",
+    metadata: {},
+  });
+  const relationship = {
+    id: "jira-link",
+    tenantId: "tenant-a",
+    sourceId: "jira:ENG-1",
+    targetId: "jira:ENG-2",
+    kind: "blocks" as const,
+    weight: 1,
+    evidence: [],
+  };
+  graph.addRelationship(relationship);
+  assert.doesNotThrow(() => graph.addRelationship(relationship));
+});
+
+test("context graph rejects conflicting duplicate relationship IDs", () => {
+  const graph = new ContextGraph("tenant-a");
+  for (const id of ["jira:ENG-1", "jira:ENG-2"]) {
+    graph.addArtifact({
+      id,
+      tenantId: "tenant-a",
+      kind: "issue",
+      title: id,
+      source: "jira",
+      metadata: {},
+    });
+  }
+  graph.addRelationship({
+    id: "same-edge",
+    tenantId: "tenant-a",
+    sourceId: "jira:ENG-1",
+    targetId: "jira:ENG-2",
+    kind: "blocks",
+    weight: 1,
+    evidence: [],
+  });
+  assert.throws(() => graph.addRelationship({
+    id: "same-edge",
+    tenantId: "tenant-a",
+    sourceId: "jira:ENG-2",
+    targetId: "jira:ENG-1",
+    kind: "blocks",
+    weight: 1,
+    evidence: [],
+  }), /Conflicting duplicate relationship/);
+  assert.throws(() => graph.addRelationship({
+    id: "same-edge",
+    tenantId: "tenant-a",
+    sourceId: "jira:ENG-1",
+    targetId: "jira:ENG-2",
+    kind: "depends_on",
+    weight: 0.5,
+    evidence: [],
+  }), /Conflicting duplicate relationship/);
+});
+
+test("context graph enforces node and edge limits", () => {
+  const nodeGraph = new ContextGraph("tenant-a");
+  for (let index = 1; index <= 250; index += 1) {
+    nodeGraph.addArtifact({
+      id: `jira:ENG-${index}`,
+      tenantId: "tenant-a",
+      kind: "issue",
+      title: `Issue ${index}`,
+      source: "jira",
+      metadata: {},
+    });
+  }
+  assert.throws(() => nodeGraph.addArtifact({
+    id: "jira:ENG-251",
+    tenantId: "tenant-a",
+    kind: "issue",
+    title: "Limit overflow",
+    source: "jira",
+    metadata: {},
+  }), /Graph node limit exceeded/);
+});
+
+test("context graph rejects the 501st distinct relationship", () => {
+  const graph = new ContextGraph("tenant-a");
+  graph.addArtifact({
+    id: "jira:center",
+    tenantId: "tenant-a",
+    kind: "issue",
+    title: "Center issue",
+    source: "jira",
+    metadata: {},
+  });
+  for (let index = 1; index <= 249; index += 1) {
+    graph.addArtifact({
+      id: `jira:node-${index}`,
+      tenantId: "tenant-a",
+      kind: "issue",
+      title: `Node ${index}`,
+      source: "jira",
+      metadata: {},
+    });
+  }
+  for (let index = 1; index <= 500; index += 1) {
+    const targetIndex = ((index - 1) % 249) + 1;
+    graph.addRelationship({
+      id: `edge-${index}`,
+      tenantId: "tenant-a",
+      sourceId: "jira:center",
+      targetId: `jira:node-${targetIndex}`,
+      kind: "references",
+      weight: 1,
+      evidence: [],
+    });
+  }
+  assert.throws(() => graph.addRelationship({
+    id: "edge-501",
+    tenantId: "tenant-a",
+    sourceId: "jira:center",
+    targetId: "jira:node-1",
+    kind: "references",
+    weight: 1,
+    evidence: [],
+  }), /Graph edge limit exceeded/);
+});
+
 test("context graph detects fan-in and fan-out neighbors", () => {
   const tenantId = "tenant-a";
   const graph = new ContextGraph(tenantId);
@@ -81,6 +234,8 @@ test("evidence summary counts only linked evidence", () => {
     artifactId: "jira:ENG-1",
     connector: "jira",
     observedAt: "2026-11-18T12:00:00.000Z",
+    sourceType: "unknown",
+    status: "unverified",
   });
   assert.equal(evidence.provenanceCount("jira:ENG-1"), 1);
   assert.equal(evidence.provenanceCount("jira:ENG-2"), 0);
@@ -103,6 +258,140 @@ test("evidence contracts reject malformed and non-Jira source URLs", () => {
       sourceUrl,
     }));
   }
+});
+
+test("evidence omissions become unknown and unverified, never confirmed", () => {
+  const evidence = EvidenceSchema.parse({
+    artifactId: "jira:ENG-42",
+    observedAt: "2026-11-18T12:00:00.000Z",
+    connector: "jira",
+  });
+  assert.equal(evidence.sourceType, "unknown");
+  assert.equal(evidence.status, "unverified");
+});
+
+test("caller evidence cannot claim confirmed Jira source provenance", () => {
+  assert.equal(CallerEvidenceSchema.safeParse({
+    artifactId: "jira:ENG-42",
+    observedAt: "2026-11-18T12:00:00.000Z",
+    connector: "jira",
+    sourceType: "jira_issue",
+    status: "confirmed",
+  }).success, false);
+  assert.equal(CallerEvidenceSchema.safeParse({
+    artifactId: "jira:ENG-42",
+    observedAt: "2026-11-18T12:00:00.000Z",
+    connector: "jira",
+    sourceType: "derived",
+    status: "partial",
+  }).success, true);
+});
+
+test("evidence provenance source/status combinations are enforced", () => {
+  const base = {
+    artifactId: "jira:ENG-42",
+    observedAt: "2026-11-18T12:00:00.000Z",
+    connector: "jira" as const,
+  };
+  for (const sourceType of ["unknown", "derived", "inferred", "local_fixture"]) {
+    assert.equal(EvidenceSchema.safeParse({
+      ...base,
+      sourceType,
+      status: "confirmed",
+    }).success, false);
+  }
+  assert.equal(EvidenceSchema.safeParse({
+    ...base,
+    sourceType: "unknown",
+    status: "unverified",
+  }).success, true);
+  assert.equal(EvidenceSchema.safeParse({
+    ...base,
+    sourceType: "derived",
+    status: "partial",
+  }).success, true);
+});
+
+test("trusted Jira evidence accepts server-confirmed issue and link provenance", () => {
+  const base = {
+    artifactId: "jira:ENG-42",
+    observedAt: "2026-11-18T12:00:00.000Z",
+    connector: "jira" as const,
+    sourceUrl: "https://tenant-a.atlassian.net/browse/ENG-42",
+    sourceIssueId: "10001",
+  };
+  assert.equal(TrustedJiraEvidenceSchema.safeParse({
+    ...base,
+    sourceType: "jira_issue",
+    status: "confirmed",
+  }).success, true);
+  assert.equal(TrustedJiraEvidenceSchema.safeParse({
+    ...base,
+    artifactId: "jira:ENG-43",
+    sourceUrl: "https://tenant-a.atlassian.net/browse/ENG-43",
+    sourceIssueId: "10002",
+    sourceType: "jira_link",
+    status: "confirmed",
+  }).success, true);
+});
+
+test("trusted Jira evidence rejects non-Jira connectors and invalid provenance combinations", () => {
+  const base = {
+    artifactId: "jira:ENG-42",
+    observedAt: "2026-11-18T12:00:00.000Z",
+    sourceUrl: "https://tenant-a.atlassian.net/browse/ENG-42",
+    sourceIssueId: "10001",
+  };
+  for (const connector of ["confluence", "bitbucket", "teamwork"]) {
+    assert.equal(TrustedJiraEvidenceSchema.safeParse({
+      ...base,
+      connector,
+      sourceType: "jira_issue",
+      status: "confirmed",
+    }).success, false);
+  }
+  for (const sourceType of ["local_fixture", "derived", "inferred", "unknown"]) {
+    assert.equal(TrustedJiraEvidenceSchema.safeParse({
+      ...base,
+      connector: "jira",
+      sourceType,
+      status: "confirmed",
+    }).success, false);
+  }
+  for (const status of ["partial", "missing", "unverified"]) {
+    assert.equal(TrustedJiraEvidenceSchema.safeParse({
+      ...base,
+      connector: "jira",
+      sourceType: "jira_issue",
+      status,
+    }).success, false);
+  }
+  assert.equal(TrustedJiraEvidenceSchema.safeParse({
+    ...base,
+    connector: "jira",
+    sourceType: "jira_issue",
+    status: "confirmed",
+    sourceIssueId: " ",
+  }).success, false);
+  assert.equal(TrustedJiraEvidenceSchema.safeParse({
+    ...base,
+    connector: "jira",
+    sourceType: "jira_issue",
+    status: "confirmed",
+    sourceUrl: "https://evil.example/browse/ENG-42",
+  }).success, false);
+});
+
+test("caller Jira-confirmed evidence is rejected in the shared backend contract", () => {
+  assert.equal(CallerEvidenceSchema.safeParse({
+    artifactId: "jira:ENG-42",
+    observedAt: "2026-11-18T12:00:00.000Z",
+    connector: "jira",
+    sourceUrl: "https://tenant-a.atlassian.net/browse/ENG-42",
+    sourceIssueId: "10001",
+    sourceType: "jira_issue",
+    status: "confirmed",
+  }).success, false);
 });
 
 test("release readiness is blocked by high-severity fan-in", () => {
@@ -158,6 +447,39 @@ test("jira issue intelligence builds evidence-linked graph and context completen
   assert.doesNotMatch(intelligence.evidence[0].retrievedBy ?? "", /account-a/);
   assert.equal(intelligence.completeness.score, 83);
   assert.equal(intelligence.releaseReadiness.status, "ready");
+});
+
+test("linked-issue evidence comes only from the retrieved Jira issue link", () => {
+  const intelligence = buildJiraIssueIntelligence(
+    "tenant-a",
+    "account-a",
+    {
+      id: "10001",
+      key: "ENG-42",
+      self: "https://tenant-a.atlassian.net/rest/api/3/issue/10001",
+      fields: {
+        summary: "Main issue",
+        labels: [],
+        issuelinks: [{
+          id: "101",
+          type: { name: "Blocks", outward: "blocks", inward: "is blocked by" },
+          outwardIssue: {
+            id: "10002",
+            key: "ENG-43",
+            fields: { summary: "Linked issue summary", status: { name: "Open" } },
+          },
+        }],
+      },
+    },
+    "2026-11-18T12:00:00.000Z",
+  );
+  const linkEvidence = intelligence.evidence.find((item) => item.sourceType === "jira_link");
+  assert.ok(linkEvidence);
+  assert.equal(linkEvidence.connector, "jira");
+  assert.equal(linkEvidence.sourceIssueId, "10002");
+  assert.equal(linkEvidence.status, "confirmed");
+  assert.equal(linkEvidence.sourceUrl, "https://tenant-a.atlassian.net/browse/ENG-43");
+  assert.equal(intelligence.graph.edges.length, 1);
 });
 
 test("jira resolver rejects caller-controlled tenant and site fields", async () => {
@@ -393,6 +715,55 @@ test("jira issue resolver rejects mismatched Forge issue ID", async () => {
   );
   assert.equal(result.status, "error");
   assert.equal(result.code, "ISSUE_CONTEXT_MISMATCH");
+});
+
+test("jira request timeout aborts the attempt and exhausts bounded retries", async () => {
+  let calls = 0;
+  let aborted = false;
+  await assert.rejects(
+    jiraRequest((signal) => {
+      calls += 1;
+      signal.addEventListener("abort", () => { aborted = true; }, { once: true });
+      return new Promise(() => {});
+    }, { timeoutMs: 5, attempts: 2, retryDelayMs: 1 }),
+    JiraConnectorError,
+  );
+  assert.equal(calls, 2);
+  assert.equal(aborted, true);
+});
+
+test("jira request retries transient 5xx responses and stops after exhaustion", async () => {
+  let calls = 0;
+  const response = await jiraRequest(async () => {
+    calls += 1;
+    return { status: 503, ok: false, json: async () => ({}) };
+  }, { timeoutMs: 100, attempts: 2, retryDelayMs: 1 });
+  assert.equal(response.status, 503);
+  assert.equal(calls, 2);
+});
+
+test("jira request does not retry permanent or 429 responses", async () => {
+  for (const status of [400, 401, 403, 404, 429]) {
+    let calls = 0;
+    const response = await jiraRequest(async () => {
+      calls += 1;
+      return { status, ok: false, json: async () => ({}) };
+    }, { timeoutMs: 100, attempts: 3, retryDelayMs: 1 });
+    assert.equal(response.status, status);
+    assert.equal(calls, 1);
+  }
+});
+
+test("jira request retries network failures and exhausts retries safely", async () => {
+  let calls = 0;
+  await assert.rejects(
+    jiraRequest(async () => {
+      calls += 1;
+      throw new Error("network unavailable");
+    }, { timeoutMs: 100, attempts: 2, retryDelayMs: 1 }),
+    JiraConnectorError,
+  );
+  assert.equal(calls, 2);
 });
 
 test("jira resolver maps API failures and invalid response codes safely", async () => {

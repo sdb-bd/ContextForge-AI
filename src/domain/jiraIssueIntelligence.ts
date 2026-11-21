@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { JiraIssue } from "../backend/connectors/jira";
 import { ContextGraph } from "./contextGraph";
 import { EvidenceEngine } from "./evidence";
-import type { Artifact, Evidence, Relationship } from "./contracts";
+import { isTrustedAtlassianHttpsUrl, TrustedJiraEvidenceSchema, type Artifact, type Evidence, type Relationship } from "./contracts";
 import { createHash } from "node:crypto";
 
 export const JiraIssueIntelligenceInputSchema = z.object({
@@ -27,6 +27,7 @@ export interface JiraIssueIntelligence {
     severity: "low" | "medium" | "high";
     summary: string;
     evidenceArtifactIds: string[];
+    basis: "source_confirmed" | "derived" | "inferred" | "missing_information";
   }>;
   impact: {
     dependencies: string[];
@@ -46,17 +47,11 @@ export const JiraIssueIntelligenceResponseSchema = z.object({
     kind: z.literal("issue"),
     title: z.string(),
     source: z.literal("jira"),
-    sourceUrl: z.string().url().optional(),
+    sourceUrl: z.string().url().refine(isTrustedAtlassianHttpsUrl).optional(),
     updatedAt: z.string().optional(),
     metadata: z.record(z.string(), z.unknown()).default({}),
   }),
-  evidence: z.array(z.object({
-    artifactId: z.string(),
-    observedAt: z.string(),
-    connector: z.literal("jira"),
-    sourceUrl: z.string().url().optional(),
-    retrievedBy: z.string().optional(),
-  })),
+  evidence: z.array(TrustedJiraEvidenceSchema),
   graph: z.object({ nodes: z.array(z.unknown()), edges: z.array(z.unknown()) }),
   completeness: z.object({ score: z.number().min(0).max(100), missing: z.array(z.string()) }),
   risk: z.array(z.object({
@@ -64,6 +59,7 @@ export const JiraIssueIntelligenceResponseSchema = z.object({
     severity: z.enum(["low", "medium", "high"]),
     summary: z.string(),
     evidenceArtifactIds: z.array(z.string()),
+    basis: z.enum(["source_confirmed", "derived", "inferred", "missing_information"]),
   })),
   impact: z.object({ dependencies: z.array(z.string()), impacted: z.array(z.string()) }),
   releaseReadiness: z.object({ status: z.enum(["ready", "blocked"]), blockerCount: z.number().min(0) }),
@@ -93,6 +89,9 @@ export function buildJiraIssueIntelligence(
     connector: "jira",
     sourceUrl,
     retrievedBy: `sha256:${createHash("sha256").update(accountId).digest("hex")}`,
+    sourceType: "jira_issue",
+    sourceIssueId: issue.id,
+    status: "confirmed",
   }];
 
   const artifact: Artifact = {
@@ -123,18 +122,28 @@ export function buildJiraIssueIntelligence(
     const linked = link.outwardIssue ?? link.inwardIssue;
     if (!linked) continue;
     const linkedId = `jira:${linked.key}`;
+    const linkedSourceUrl = `${trustedSiteUrl}/browse/${encodeURIComponent(linked.key)}`;
     graph.addArtifact({
       id: linkedId,
       tenantId,
       kind: "issue",
       title: linked.fields?.summary ?? linked.key,
       source: "jira",
-      sourceUrl: `${trustedSiteUrl}/browse/${encodeURIComponent(linked.key)}`,
+      sourceUrl: linkedSourceUrl,
       metadata: { issueKey: linked.key, jiraId: linked.id, status: linked.fields?.status?.name },
     });
     const relationKind: Relationship["kind"] =
       link.outwardIssue ? (link.type.outward.toLowerCase().includes("block") ? "blocks" : "references") :
       (link.type.inward.toLowerCase().includes("block") ? "blocks" : "references");
+    const linkEvidence: Evidence = {
+      ...evidence[0],
+      artifactId: linkedId,
+      sourceUrl: linkedSourceUrl,
+      sourceType: "jira_link",
+      sourceIssueId: linked.id,
+      status: "confirmed",
+    };
+    evidence.push(linkEvidence);
     const relationship: Relationship = {
       id: `jira-link:${issue.id}:${link.id}`,
       tenantId,
@@ -142,7 +151,7 @@ export function buildJiraIssueIntelligence(
       targetId: linkedId,
       kind: relationKind,
       weight: relationKind === "blocks" ? 1 : 0.7,
-      evidence,
+      evidence: [linkEvidence],
     };
     graph.addRelationship(relationship);
     relationships.push(relationship);
@@ -158,6 +167,7 @@ export function buildJiraIssueIntelligence(
       severity: "medium",
       summary: "The issue has no description, reducing implementation and test context.",
       evidenceArtifactIds: [artifact.id],
+      basis: "missing_information",
     });
   }
   if (missing.includes("assignee")) {
@@ -166,6 +176,7 @@ export function buildJiraIssueIntelligence(
       severity: "low",
       summary: "The issue has no assignee.",
       evidenceArtifactIds: [artifact.id],
+      basis: "missing_information",
     });
   }
   const blockers = relationships.filter((relationship) => relationship.kind === "blocks");
@@ -175,6 +186,7 @@ export function buildJiraIssueIntelligence(
       severity: "high",
       summary: `The issue has ${blockers.length} blocking relationship(s).`,
       evidenceArtifactIds: blockers.map((relationship) => relationship.targetId),
+      basis: "source_confirmed",
     });
   }
 
@@ -186,6 +198,7 @@ export function buildJiraIssueIntelligence(
         severity: "high",
         summary: "The issue due date is earlier than the evidence retrieval time.",
         evidenceArtifactIds: [artifact.id],
+        basis: "derived",
       });
     }
   }

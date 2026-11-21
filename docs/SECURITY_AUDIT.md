@@ -7,6 +7,13 @@
 - Jira `self` URL origins are used for evidence links, and resolver `context.siteUrl` is matched when provided.
 - Evidence source URLs are restricted to HTTPS Atlassian hosts.
 - Cross-tenant relationship records are rejected in release-risk processing.
+- Jira request support uses `AbortSignal` through Forge `RequestInit`; timeout abort is bounded but remote cancellation/completion cannot be guaranteed.
+- Retries are limited to bounded network, timeout, and 5xx cases; 429 and permanent 4xx responses are not retried.
+- Duplicate edge IDs require identical source, target, tenant, kind, weight, and evidence.
+- Unknown or omitted evidence provenance is unverified/unknown and cannot be upgraded to confirmed in frontend classification.
+- `TrustedJiraEvidenceSchema` requires `connector: jira`, `jira_issue`/`jira_link` source type, confirmed status, non-empty source issue ID, and a valid trusted Atlassian HTTPS source URL.
+- Shared provenance policy: `jira_issue`/`jira_link` may be confirmed only with server-generated, validated source identity and URL; `derived`, `inferred`, and `local_fixture` cannot be confirmed; `unknown` always uses unverified.
+- Caller-supplied evidence cannot claim `jira_issue` or `jira_link` confirmed provenance.
 
 - Confirmed pre-deployment remediation: Jira evidence URLs no longer use browser or caller-supplied `siteUrl`.
 - Jira issue payloads must contain a validated HTTPS Atlassian `self` URL before evidence and browse URLs are constructed.

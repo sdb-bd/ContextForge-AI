@@ -4,7 +4,7 @@ import { JiraConnector } from "./connectors/jira";
 import { ContextGraph } from "../domain/contextGraph";
 import { EvidenceEngine } from "../domain/evidence";
 import { analyzeDependencies, assessRisk, releaseReadiness } from "../domain/intelligence";
-import { EvidenceSchema, type Artifact, type Relationship } from "../domain/contracts";
+import { CallerEvidenceSchema, type Artifact, type Relationship } from "../domain/contracts";
 import { handleJiraIssueIntelligence } from "./services/jiraIssueIntelligence";
 import { Phase1SourceSchema, searchContext } from "./services/contextSearch";
 
@@ -24,7 +24,9 @@ const RiskInput = z.object({
     sourceId: z.string(),
     targetId: z.string(),
     kind: z.enum(["depends_on", "blocks", "implements", "documents", "owns", "references", "changes"]),
-  }).strict()).default([]),
+    weight: z.number().min(0).max(1).optional(),
+    evidence: z.array(CallerEvidenceSchema).max(100).default([]),
+  }).strict()).max(500).default([]),
 });
 
 resolver.define("getJiraIssueIntelligence", async ({ payload, context }) => {
@@ -54,8 +56,8 @@ resolver.define("analyzeImpact", async ({ payload, context }) => {
   if (!tenantId) throw new Error("A tenant is required");
   const input = z.object({
     artifactId: z.string().min(1),
-    artifacts: z.array(z.object({ id: z.string(), tenantId: z.string(), kind: z.enum(["issue", "page", "repository", "pull_request", "commit", "decision", "service"]), title: z.string(), source: Phase1SourceSchema }).strict()).default([]),
-    relationships: z.array(z.object({ id: z.string(), tenantId: z.string(), sourceId: z.string(), targetId: z.string(), kind: z.enum(["depends_on", "blocks", "implements", "documents", "owns", "references", "changes"]) }).strict()).default([]),
+    artifacts: z.array(z.object({ id: z.string(), tenantId: z.string(), kind: z.enum(["issue", "page", "repository", "pull_request", "commit", "decision", "service"]), title: z.string(), source: Phase1SourceSchema }).strict()).max(250).default([]),
+    relationships: z.array(z.object({ id: z.string(), tenantId: z.string(), sourceId: z.string(), targetId: z.string(), kind: z.enum(["depends_on", "blocks", "implements", "documents", "owns", "references", "changes"]) }).strict()).max(500).default([]),
   }).strict().parse(payload);
 
   const graph = new ContextGraph(tenantId);
@@ -75,11 +77,18 @@ resolver.define("assessReleaseRisk", async ({ payload, context }) => {
   if (!tenantId) throw new Error("A tenant is required");
   const input = RiskInput.parse(payload);
   if (input.artifact.tenantId !== tenantId) throw new Error("Tenant mismatch");
-  const relationships = input.relationships.map((item) => ({ ...item, weight: 1, evidence: [] })) as Relationship[];
+  const relationships = input.relationships.map((item) => ({
+    ...item,
+    weight: item.weight ?? 1,
+    evidence: item.evidence,
+  })) as Relationship[];
   const graph = new ContextGraph(tenantId);
   graph.addArtifact(input.artifact as Artifact);
   for (const relationship of relationships) {
     if (relationship.tenantId !== tenantId) throw new Error("Tenant mismatch");
+    if (relationship.sourceId !== input.artifact.id && relationship.targetId !== input.artifact.id) {
+      throw new Error("Relationship must involve the analyzed artifact");
+    }
   }
   const risk = assessRisk(graph, input.artifact as Artifact, relationships);
   return releaseReadiness(risk);
@@ -90,7 +99,7 @@ resolver.define("getEvidenceSummary", async ({ payload, context }) => {
   if (!tenantId) throw new Error("A tenant is required");
   const input = z.object({
     artifactIds: z.array(z.string().min(1)).max(100),
-    evidence: z.array(EvidenceSchema.extend({ connector: z.literal("jira") })).default([]),
+    evidence: z.array(CallerEvidenceSchema).default([]),
   }).strict().parse(payload);
   const engine = new EvidenceEngine();
   for (const evidence of input.evidence) engine.add(evidence.artifactId, evidence);

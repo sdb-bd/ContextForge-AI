@@ -44,6 +44,21 @@ export const ArtifactSchema = z.object({
   metadata: z.record(z.string(), z.unknown()).default({}),
 });
 
+export const EvidenceSourceTypeSchema = z.enum([
+  "jira_issue",
+  "jira_link",
+  "local_fixture",
+  "derived",
+  "inferred",
+  "unknown",
+]);
+export const EvidenceStatusSchema = z.enum([
+  "confirmed",
+  "partial",
+  "missing",
+  "unverified",
+]);
+
 export const EvidenceSchema = z.object({
   artifactId: z.string().min(1),
   quote: z.string().max(2000).optional(),
@@ -51,7 +66,47 @@ export const EvidenceSchema = z.object({
   connector: z.enum(["jira", "confluence", "bitbucket", "teamwork"]),
   sourceUrl: z.string().url().refine(isTrustedAtlassianHttpsUrl, "Evidence source URL must be a trusted HTTPS Atlassian host").optional(),
   retrievedBy: z.string().min(1).optional(),
+  sourceType: EvidenceSourceTypeSchema.default("unknown"),
+  sourceIssueId: z.string().min(1).optional(),
+  status: EvidenceStatusSchema.default("unverified"),
+}).superRefine((evidence, ctx) => {
+  if (evidence.sourceType === "unknown" && evidence.status === "confirmed") {
+    ctx.addIssue({ code: "custom", message: "Unknown evidence cannot be confirmed" });
+  }
+  if (["derived", "inferred", "local_fixture"].includes(evidence.sourceType) &&
+      evidence.status === "confirmed") {
+    ctx.addIssue({ code: "custom", message: "Derived, inferred, and fixture evidence cannot be confirmed" });
+  }
+  if (["jira_issue", "jira_link"].includes(evidence.sourceType) &&
+      evidence.status === "confirmed" &&
+      (!evidence.sourceIssueId || !evidence.sourceUrl)) {
+    ctx.addIssue({ code: "custom", message: "Confirmed Jira evidence requires source issue identity and URL" });
+  }
 });
+
+export const TrustedJiraEvidenceSchema = EvidenceSchema.superRefine((evidence, ctx) => {
+  if (evidence.connector !== "jira") {
+    ctx.addIssue({ code: "custom", message: "Trusted evidence connector must be jira" });
+  }
+  if (evidence.sourceType !== "jira_issue" && evidence.sourceType !== "jira_link") {
+    ctx.addIssue({ code: "custom", message: "Trusted Jira evidence source type must be jira_issue or jira_link" });
+  }
+  if (evidence.status !== "confirmed") {
+    ctx.addIssue({ code: "custom", message: "Trusted Jira evidence must be confirmed" });
+  }
+  if (!evidence.sourceIssueId?.trim()) {
+    ctx.addIssue({ code: "custom", message: "Trusted Jira evidence requires a source issue ID" });
+  }
+  if (!evidence.sourceUrl || !isTrustedAtlassianHttpsUrl(evidence.sourceUrl)) {
+    ctx.addIssue({ code: "custom", message: "Trusted Jira evidence requires a valid HTTPS Atlassian source URL" });
+  }
+});
+
+export const CallerEvidenceSchema = EvidenceSchema.refine((evidence) =>
+  evidence.status !== "confirmed" &&
+  evidence.sourceType !== "jira_issue" &&
+  evidence.sourceType !== "jira_link",
+  "Caller-supplied evidence must not claim source-confirmed Jira provenance");
 
 export const RelationshipSchema = z.object({
   id: z.string().min(1),

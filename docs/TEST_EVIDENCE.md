@@ -49,6 +49,17 @@ Current dependency audit evidence:
 - Evidence source URL hosts are restricted to HTTPS Atlassian hosts
 - Cross-tenant relationship records are rejected
 - Base `atlassian.net`/`jira.com` hosts and trailing-dot Atlassian hosts are rejected
+- Graph node/edge limits and duplicate relationships are enforced
+- Frontend loading, success, partial, forbidden, rate-limit, missing, and error state classification is tested
+- Timeout, 5xx, network, permanent 4xx/429, and exhausted retry behavior is tested
+- Identical and conflicting duplicate relationship IDs are tested
+- Omitted evidence is normalized to unknown/unverified
+- Caller evidence cannot claim confirmed Jira source provenance
+- Trusted Jira evidence rejects non-Jira connectors and invalid source type/status/ID/URL combinations
+- Shared provenance combinations reject confirmed unknown, derived, inferred, and local-fixture evidence
+- Trusted Jira issue/link evidence and caller partial evidence are validated through shared contracts
+- The 501st distinct relationship is rejected by graph edge limits
+- Linked-issue evidence is verified as relationship evidence from the retrieved Jira issue, not as an independently fetched issue record
 
 ## Mock/data boundaries
 
@@ -75,7 +86,7 @@ Read-only environment checks:
 | Staging manifest render | Same manifest result |
 | Production manifest render | Same manifest result |
 | `npm run typecheck` | Exit 0 |
-| `npm test` | Exit 0; 25 tests passed, 0 failed |
+| `npm test` | Exit 0; 50 tests passed, 0 failed |
 | `npm run build:frontend` | Exit 0 |
 | `npm run forge:validate` | Exit 0; no issues found |
 

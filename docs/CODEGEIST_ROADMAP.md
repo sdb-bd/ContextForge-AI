@@ -15,7 +15,7 @@ This roadmap integrates competition readiness with the existing Jira-first imple
 
 ## Phase 2 — Evidence and Context Engine
 
-**Status: IMPLEMENTED LOCALLY**
+**Status: IMPLEMENTATION COMPLETE / LIVE VERIFICATION BLOCKED**
 
 - Engineering Context Graph.
 - Jira issue relationships.
@@ -23,6 +23,11 @@ This roadmap integrates competition readiness with the existing Jira-first imple
 - Context completeness.
 - Source traceability.
 - Risk and release-readiness findings.
+- Strict graph node/edge limits and duplicate prevention.
+- Timeout/retry/error handling for Jira retrieval and search.
+- Evidence provenance source type and status classification.
+- Basis labels distinguishing source-confirmed, derived, inferred and missing information.
+- Partial-evidence frontend state and evidence provenance display.
 
 Next evidence needed:
 
@@ -119,7 +124,7 @@ Next work:
 
 **Status: LOCAL TESTING / LIVE BLOCKED**
 
-- 25 local unit/security tests.
+- 41 local unit/security tests.
 - Typecheck, frontend build and Forge lint.
 - Independent source-URL and tenant-boundary review.
 - Remaining work:

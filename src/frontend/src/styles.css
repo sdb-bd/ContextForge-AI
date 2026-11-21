@@ -28,6 +28,6 @@ aside a { color: #0c66e4; font-size: 13px; }
 .state.rate_limited { color: #974f0c; }
 .state.error { color: #ae2e24; }
 .state.empty { color: #626f86; }
-.status.loading, .status.forbidden, .status.rate_limited, .status.error { background: #344563; }
+.status.loading, .status.partial, .status.forbidden, .status.rate_limited, .status.error { background: #344563; }
 .overlay { position: absolute; z-index: 2; margin: 16px; padding: 8px 12px; border-radius: 4px; background: white; box-shadow: 0 2px 8px #091e4226; }
 .graph { position: relative; min-width: 0; background: #fafbfc; }

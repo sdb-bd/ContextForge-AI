@@ -35,13 +35,14 @@ Confluence, Bitbucket, Teamwork Graph, Rovo Agent, and MCP integrations are defe
 - `src/domain/contracts.ts`: provenance/evidence fields
 - `src/frontend/src/main.tsx`: issue context, real response rendering, loading/error states
 - `src/frontend/src/styles.css`: Phase 1 state presentation
-- `tests/domain.test.ts` and `tests/contextSearch.test.ts`: 25 local tests at the independent security-review checkpoint
+- `tests/domain.test.ts` and `tests/contextSearch.test.ts`: 25 local tests in the Phase 1 completion checkpoint
+- Historical independent security-review checkpoint: 25 local tests
 - Phase 1 documentation in `docs/`
 
 ## Commands
 
 - `npm run typecheck`: passed
-- `npm test`: exit 0; 25 passed, 0 failed
+- `npm test`: historical Phase 1 checkpoint exit 0; 25 passed, 0 failed
 - `npm run build:frontend`: exit 0; passed with existing bundle-size, output-directory, and Zod annotation warnings
 - `npm run forge:validate`: exit 0; no issues found
 - `git diff --check`: exit 0
@@ -65,7 +66,7 @@ Prior production audit findings were remediated with compatible overrides:
 - Resolver input is strict and rejects caller-provided tenant/site identity fields.
 - Jira evidence URLs are now derived from the validated Jira API `self` URL.
 - Malicious schemes, host suffixes, userinfo, ports, and malformed URLs are rejected.
-- Local suite coverage passed: 25 tests, 0 failures.
+- Historical independent security-review checkpoint passed: 25 tests, 0 failures.
 - Live Forge resolver context and live Jira API behavior remain unverified.
 
 ## Independent security review
@@ -75,7 +76,7 @@ Prior production audit findings were remediated with compatible overrides:
 - Evidence and frontend source URLs are restricted to HTTPS Atlassian hosts.
 - Cross-tenant relationship records are rejected.
 - Resolver tenant-site context is checked against Jira `self` origin when the Forge runtime provides it.
-- Independent local suite: 25 tests passed, 0 failures.
+- Historical independent local suite: 25 tests passed, 0 failures.
 - Live Jira, cross-tenant, deployment, and installation behavior remain unverified.
 
 ## Remaining blockers

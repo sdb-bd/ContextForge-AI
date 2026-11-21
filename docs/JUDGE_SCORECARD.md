@@ -25,7 +25,7 @@ This is an internal planning matrix, not a restatement or invention of official 
 - `api.asUser(accountId)`.
 - Zod contracts.
 - Graphology graph and evidence engine.
-- 25 local tests and Forge lint.
+- 41 local tests and Forge lint.
 
 **Acceptance criteria**
 

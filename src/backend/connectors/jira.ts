@@ -87,6 +87,71 @@ export class JiraConnectorError extends Error {
   }
 }
 
+const JIRA_REQUEST_TIMEOUT_MS = 8_000;
+const JIRA_RETRY_ATTEMPTS = 2;
+const JIRA_RETRY_DELAY_MS = 150;
+
+interface JiraHttpResponse {
+  readonly status: number;
+  readonly ok: boolean;
+  json(): Promise<unknown>;
+}
+
+export interface JiraRequestOptions {
+  timeoutMs?: number;
+  attempts?: number;
+  retryDelayMs?: number;
+}
+
+export async function jiraRequest(
+  operation: (signal: AbortSignal) => Promise<JiraHttpResponse>,
+  options: JiraRequestOptions = {},
+): Promise<JiraHttpResponse> {
+  const timeoutMs = options.timeoutMs ?? JIRA_REQUEST_TIMEOUT_MS;
+  const attempts = Math.min(Math.max(options.attempts ?? JIRA_RETRY_ATTEMPTS, 1), 3);
+  const retryDelayMs = options.retryDelayMs ?? JIRA_RETRY_DELAY_MS;
+  let lastError: unknown;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(new JiraConnectorError("Jira request timed out", "bad_gateway", 504));
+        }, timeoutMs);
+      });
+      const response = await Promise.race([operation(controller.signal), timeout]);
+      if (timer) clearTimeout(timer);
+      if (response.status === 429 || (response.status >= 400 && response.status < 500)) {
+        return response;
+      }
+      if (response.status >= 500 && attempt < attempts - 1) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelayMs * (attempt + 1)));
+        continue;
+      }
+      return response;
+    } catch (error) {
+      if (timer) clearTimeout(timer);
+      lastError = error;
+      if (error instanceof JiraConnectorError) {
+        if (error.code === "bad_gateway" && attempt < attempts - 1) {
+          await new Promise((resolve) => setTimeout(resolve, retryDelayMs * (attempt + 1)));
+          continue;
+        }
+        throw error;
+      }
+      if (attempt < attempts - 1) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelayMs * (attempt + 1)));
+        continue;
+      }
+    }
+  }
+  throw lastError instanceof JiraConnectorError
+    ? lastError
+    : new JiraConnectorError("Jira network request failed", "bad_gateway", 502);
+}
+
 export class JiraConnector implements Connector {
   readonly name = "jira" as const;
 
@@ -95,9 +160,10 @@ export class JiraConnector implements Connector {
       throw new JiraConnectorError("Invalid Jira issue key", "invalid_response", 400);
     }
     const fields = "summary,description,project,issuetype,priority,status,assignee,labels,updated,created,duedate,issuelinks";
-    const response = await api.asUser(accountId).requestJira(
+    const response = await jiraRequest((signal) => api.asUser(accountId).requestJira(
       route`/rest/api/3/issue/${issueKey}?fields=${fields}`,
-    );
+      { signal },
+    ));
     if (response.status === 401 || response.status === 403) {
       throw new JiraConnectorError("The invoking user is not authorized to access this Jira issue", "forbidden", response.status);
     }
@@ -128,9 +194,28 @@ export class JiraConnector implements Connector {
 
   async search(query: string, tenantId: string, accountId: string): Promise<Artifact[]> {
     if (!query.trim()) return [];
-    const response = await api.asUser(accountId).requestJira(route`/rest/api/3/search/jql?jql=${encodeURIComponent(query)}&fields=summary,updated&maxResults=25`);
-    if (!response.ok) throw new Error(`Jira connector returned HTTP ${response.status}`);
-    const payload = JiraSearchSchema.parse(await response.json());
+    const response = await jiraRequest((signal) => api.asUser(accountId).requestJira(
+      route`/rest/api/3/search/jql?jql=${encodeURIComponent(query)}&fields=summary,updated&maxResults=25`,
+      { signal },
+    ));
+    if (response.status === 401 || response.status === 403) {
+      throw new JiraConnectorError("The invoking user is not authorized to search Jira", "forbidden", response.status);
+    }
+    if (response.status === 429) {
+      throw new JiraConnectorError("Jira rate limit reached", "rate_limited", 429);
+    }
+    if (!response.ok) throw new JiraConnectorError("Jira search failed", "bad_gateway", response.status);
+    let json: unknown;
+    try {
+      json = await response.json();
+    } catch {
+      throw new JiraConnectorError("Jira returned an invalid search payload", "invalid_response", 502);
+    }
+    const parsed = JiraSearchSchema.safeParse(json);
+    if (!parsed.success) {
+      throw new JiraConnectorError("Jira returned an invalid search payload", "invalid_response", 502);
+    }
+    const payload = parsed.data;
     return payload.issues.map((issue) => ({
       id: `jira:${issue.key}`,
       tenantId,
