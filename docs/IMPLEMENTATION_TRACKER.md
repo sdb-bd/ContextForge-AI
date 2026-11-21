@@ -11,6 +11,23 @@ Status categories:
 - **Externally verified:** live Jira retrieval, panel installation, and Forge deployment have not been verified.
 - **Deferred:** Confluence, Bitbucket, Teamwork Graph, Rovo Agent, and MCP are not active in Phase 1.
 
+## Competition readiness links
+
+- [Codegeist 2026 requirements](CODEGEIST_2026_REQUIREMENTS.md)
+- [Competition roadmap](CODEGEIST_ROADMAP.md)
+- [Judge scorecard](JUDGE_SCORECARD.md)
+
+Competition task IDs:
+
+- `CG-01` — LIVE JIRA: BLOCKED — authorized development site and owner-approved deployment/install.
+- `CG-02` — JUDGE INSTALL: NOT STARTED — blocked by live deployment.
+- `CG-03` — DEMO DATA: NOT STARTED — owner-approved Jira test data required.
+- `CG-04` — DEMO VIDEO: NOT STARTED — no public or copyrighted media evidence exists.
+- `CG-05` — DEVPOST: NOT STARTED — English submission and category selection pending.
+- `CG-06` — ROVO AGENT: DEFERRED — no live Rovo verification.
+- `CG-07` — ROVO MCP: DEFERRED — no verified architecture/test evidence.
+- `CG-08` — TEAMWORK GRAPH: DEFERRED — official endpoint/scope/tenant evidence unavailable.
+
 Acceptance criteria:
 
 - [x] Forge manifest validates in CLI (`npm run forge:validate`: no issues found)
@@ -22,7 +39,7 @@ Acceptance criteria:
 - [x] Frontend renders real result states (build verified)
 - [ ] Integration tests pass against a real Atlassian site
 - [x] Security unit tests pass
-- [x] Unit tests pass: 16
+- [x] Unit tests pass: 25
 - [x] Typecheck passes
 - [x] Frontend build passes
 - [x] Production dependency audit passes
@@ -53,9 +70,39 @@ Acceptance criteria:
 
 ## External blockers
 
+- No recorded Forge deployment or app installation was found.
+- The development, staging, and production environments exist, but deployment history is empty.
 - No Jira test site
 - No real Jira issue integration evidence
 - Forge deployment/install verification is intentionally not performed in this task
+
+## Live verification pre-flight (2026-11-22)
+
+- Forge CLI `15.1.0` is authenticated.
+- The configured app ID resolves the existing application.
+- Development is the CLI default environment.
+- Development, staging, and production manifest renders preserve the Jira issue panel, `backend/index.handler`, Custom UI resource, Node.js 22 runtime, and `read:jira-work`.
+- Read-only deployment and installation lists returned empty results.
+- Live verification is therefore blocked on explicit deployment approval, a test-site installation, and authorized Jira test data.
+
+## Source URL security remediation (2026-11-22)
+
+- Confirmed finding: the frontend resolver payload could previously supply `siteUrl`, and the backend used it to construct Jira evidence links.
+- Remediation: frontend payloads now contain only issue key and optional issue ID; resolver input rejects extra tenant/site fields.
+- Evidence source URLs are constructed from the validated Jira API `self` field, with HTTPS Atlassian-host, userinfo, port, query, fragment, and hostname checks.
+- Tenant and invoking-account values remain backend resolver-context values and are required before retrieval.
+- Independent security review added stricter Jira response, evidence URL, and cross-tenant relationship coverage; 25 tests pass locally.
+- Live tenant, resolver-context, and Jira API behavior remains unverified.
+- Generic graph-analysis resolvers accept caller-supplied tenant-tagged graph data and require live/server-side verification before treating them as authoritative.
+
+## Independent security review (2026-11-22)
+
+- Previous source URL remediation: PASS with additional hardening.
+- Jira issue IDs and `self` URL paths are bound.
+- Linked issue keys and evidence source URLs are validated.
+- Cross-tenant relationship records are rejected.
+- Resolver `context.siteUrl`, when supplied, is matched against the Jira `self` origin.
+- Live Jira, cross-tenant, deployment, and installation behavior remain externally unverified.
 
 ## Development toolchain risk
 

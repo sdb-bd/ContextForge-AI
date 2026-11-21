@@ -2,6 +2,17 @@
 
 ## Controls implemented
 
+- Independent security review verified that caller payload identity fields are excluded from the Jira issue resolver input.
+- Jira API `id`, `key`, linked issue keys, and `self` URL paths are Zod-validated.
+- Jira `self` URL origins are used for evidence links, and resolver `context.siteUrl` is matched when provided.
+- Evidence source URLs are restricted to HTTPS Atlassian hosts.
+- Cross-tenant relationship records are rejected in release-risk processing.
+
+- Confirmed pre-deployment remediation: Jira evidence URLs no longer use browser or caller-supplied `siteUrl`.
+- Jira issue payloads must contain a validated HTTPS Atlassian `self` URL before evidence and browse URLs are constructed.
+- Resolver input is strict and rejects caller-supplied `siteUrl`, `cloudId`, or `accountId` fields.
+- Resolver `cloudId` and `accountId` come from Forge resolver context; account identity is prioritized by the Forge resolver runtime.
+
 - Invoking-user Jira access through `api.asUser(accountId)`.
 - Tenant identity from Forge `context.cloudId`.
 - No Jira mutations.
@@ -28,10 +39,12 @@
 - The registered Forge app ID is configured in the manifest; deployment remains unverified.
 - Real Jira API permissions are not integration-tested.
 - `view.getContext()` values are not authorization evidence; server resolver context remains authoritative for tenant/user.
-- Caller-supplied `siteUrl` is validated against Atlassian HTTPS hosts but is not the authorization boundary.
+- Browser-supplied `siteUrl` is no longer accepted as a resolver tenant or evidence identity. Evidence uses Jira API `self` and validated Atlassian hosts.
 - Graph state is in-memory; cross-request persistence and audit storage are not implemented.
 - Evidence account IDs are internal identifiers and must not be copied into public UI without display policy.
 - Prompt-injection handling and data allowlisting remain required for later Rovo workflows.
+- Live resolver `context.siteUrl` and install-context behavior were not available for live verification; source URLs are instead derived from validated Jira API `self` payload data, which is not caller-controlled browser state.
+- The generic `analyzeImpact` and `assessReleaseRisk` resolvers accept caller-supplied graph artifacts/relationships. They enforce context `cloudId` and tenant mismatch rejection, but these generic endpoints do not yet retrieve server-owned graph state. Use only after deployment verification or further server-side authorization hardening.
 - Full dependency toolchain audit reports 32 findings; production dependencies audit to zero.
 
 ## Security acceptance

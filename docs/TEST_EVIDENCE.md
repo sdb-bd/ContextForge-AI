@@ -5,7 +5,7 @@
 | Command | Outcome |
 |---|---|
 | `npm run typecheck` | Exit 0 |
-| `npm test` | Exit 0; 16 tests passed, 0 failed |
+| `npm test` | Exit 0; 25 tests passed, 0 failed |
 | `npm run build:frontend` | Exit 0; build passed; Vite reported existing Zod annotation, output-directory, and >500 kB chunk warnings (largest chunk 559.36 kB) |
 | `npm run forge:validate` | Exit 0; Forge CLI reported “No issues found.” |
 | `git diff --check` | Exit 0 |
@@ -40,9 +40,43 @@ Current dependency audit evidence:
 - Jira issue-ID mismatch
 - Jira API 503/bad-gateway mapping
 - Invalid resolver output protection
+- Caller-controlled `siteUrl`, `cloudId`, and `accountId` payload fields are rejected
+- Missing and whitespace-only tenant/account identities are rejected
+- Evidence source URLs are derived only from validated Jira API `self` URLs
+- Malicious schemes, host suffixes, userinfo, ports, and malformed Jira API URLs are rejected
+- Jira issue ID and `self` URL path integrity is validated
+- Malformed linked issue keys are rejected
+- Evidence source URL hosts are restricted to HTTPS Atlassian hosts
+- Cross-tenant relationship records are rejected
+- Base `atlassian.net`/`jira.com` hosts and trailing-dot Atlassian hosts are rejected
 
 ## Mock/data boundaries
 
 The resolver and search unit tests use test doubles at connector boundaries to exercise authorization, validation, search dispatch, and error mapping. Production continues to use the real Jira connector; the test doubles are not production paths and do not claim real Jira connectivity.
 
 No real Jira response, no real Jira permission denial, and no real Forge deployment evidence exists in this environment.
+
+## Live Jira pre-flight evidence (2026-11-22)
+
+Read-only environment checks:
+
+| Check | Outcome |
+|---|---|
+| Git | `main` checked out at `64a6cf9b498d1aae3cea9e8bebb6139db13605c3`; working tree clean |
+| Node.js | `v24.22.1` |
+| npm | `11.19.1` |
+| Forge CLI | `15.1.0` |
+| Forge authentication | Authenticated CLI session; account identity was verified, but account credentials and account IDs are excluded from this report |
+| Registered app | Manifest app ID confirmed: `ari:cloud:ecosystem::app/7d6e1b55-677a-4ccd-9d72-f63f5176995c` |
+| Forge environments | Development, staging, and production environments exist |
+| Forge deployments | Deployment list returned no recorded deployments |
+| Forge installations | Installation list returned no recorded installations |
+| Development manifest render | Resolved Jira issue panel, `backend/index.handler`, `src/frontend`, Node.js 22 runtime, and `read:jira-work` |
+| Staging manifest render | Same manifest result |
+| Production manifest render | Same manifest result |
+| `npm run typecheck` | Exit 0 |
+| `npm test` | Exit 0; 25 tests passed, 0 failed |
+| `npm run build:frontend` | Exit 0 |
+| `npm run forge:validate` | Exit 0; no issues found |
+
+No deployment, installation, Jira API call, or Jira issue mutation was performed.

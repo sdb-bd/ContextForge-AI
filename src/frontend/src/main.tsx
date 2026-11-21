@@ -13,10 +13,28 @@ interface Artifact {
   source: string;
 }
 
+function isTrustedAtlassianHttpsUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" ||
+        url.username !== "" ||
+        url.password !== "" ||
+        url.port !== "" ||
+        url.search !== "" ||
+        url.hash !== "" ||
+        url.hostname.endsWith(".")) return false;
+    const hostname = url.hostname.toLowerCase();
+    if (hostname.endsWith(".atlassian.net")) return hostname.length > ".atlassian.net".length;
+    if (hostname.endsWith(".jira.com")) return hostname.length > ".jira.com".length;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 const IssueContextSchema = z.object({
   issueKey: z.string().regex(/^[A-Z][A-Z0-9_]*-\d+$/),
   issueId: z.string().regex(/^\d+$/).optional(),
-  siteUrl: z.string().url(),
 });
 
 interface EvidenceRecord {
@@ -46,7 +64,7 @@ const IntelligenceResponseSchema = z.object({
     kind: z.literal("issue"),
     title: z.string(),
     source: z.literal("jira"),
-    sourceUrl: z.string().url().optional(),
+    sourceUrl: z.string().url().refine(isTrustedAtlassianHttpsUrl).optional(),
     updatedAt: z.string().optional(),
     metadata: z.record(z.string(), z.unknown()).default({}),
   }),
@@ -54,7 +72,7 @@ const IntelligenceResponseSchema = z.object({
     artifactId: z.string(),
     observedAt: z.string(),
     connector: z.literal("jira"),
-    sourceUrl: z.string().url().optional(),
+    sourceUrl: z.string().url().refine(isTrustedAtlassianHttpsUrl).optional(),
     retrievedBy: z.string().optional(),
   })),
   graph: z.object({ nodes: z.array(z.record(z.string(), z.unknown())), edges: z.array(z.unknown()) }),
@@ -86,7 +104,11 @@ function App() {
     setLoadState({ kind: "loading", message: "Retrieving Jira issue and building evidence..." });
     setResult(null);
     try {
-      const payload = IssueContextSchema.parse(issueContextValue);
+      const parsedIssueContext = IssueContextSchema.parse(issueContextValue);
+      const payload = {
+        issueKey: parsedIssueContext.issueKey,
+        issueId: parsedIssueContext.issueId,
+      };
       const response = await invoke<IntelligenceResult | { status: string; code: string; message: string }>(
         "getJiraIssueIntelligence",
         payload,
@@ -133,7 +155,6 @@ function App() {
         const parsed = IssueContextSchema.safeParse({
           issueKey: rawIssueKey,
           issueId: rawIssueId ? String(rawIssueId) : undefined,
-          siteUrl: context.siteUrl,
         });
         if (!parsed.success) {
           if (!cancelled) setLoadState({ kind: "empty", message: "Open this panel from a Jira issue to begin." });

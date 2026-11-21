@@ -9,6 +9,11 @@ export const JiraIssueIntelligenceInputSchema = z.object({
   issueKey: z.string().regex(/^[A-Z][A-Z0-9_]*-\d+$/, "Invalid Jira issue key"),
 });
 
+export function parseTrustedJiraSourceOrigin(selfUrl: string): string {
+  const url = new URL(selfUrl);
+  return url.origin;
+}
+
 export interface JiraIssueIntelligence {
   artifact: Artifact;
   evidence: Evidence[];
@@ -69,7 +74,6 @@ export function buildJiraIssueIntelligence(
   accountId: string,
   issue: JiraIssue,
   observedAt: string,
-  siteUrl: string,
 ): JiraIssueIntelligence {
   const missing: string[] = [];
   const fields = issue.fields;
@@ -81,7 +85,8 @@ export function buildJiraIssueIntelligence(
   if (!fields.labels?.length) missing.push("labels");
 
   const score = Math.round(((6 - missing.length) / 6) * 100);
-  const sourceUrl = `${siteUrl.replace(/\/$/, "")}/browse/${encodeURIComponent(issue.key)}`;
+  const trustedSiteUrl = parseTrustedJiraSourceOrigin(issue.self);
+  const sourceUrl = `${trustedSiteUrl}/browse/${encodeURIComponent(issue.key)}`;
   const evidence: Evidence[] = [{
     artifactId: `jira:${issue.key}`,
     observedAt,
@@ -124,7 +129,7 @@ export function buildJiraIssueIntelligence(
       kind: "issue",
       title: linked.fields?.summary ?? linked.key,
       source: "jira",
-      sourceUrl: `${siteUrl.replace(/\/$/, "")}/browse/${encodeURIComponent(linked.key)}`,
+      sourceUrl: `${trustedSiteUrl}/browse/${encodeURIComponent(linked.key)}`,
       metadata: { issueKey: linked.key, jiraId: linked.id, status: linked.fields?.status?.name },
     });
     const relationKind: Relationship["kind"] =

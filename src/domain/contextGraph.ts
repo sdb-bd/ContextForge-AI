@@ -10,6 +10,7 @@ export class ContextGraph {
     if (artifact.tenantId !== this.tenantId) {
       throw new Error("Tenant mismatch");
     }
+
     if (!this.graph.hasNode(artifact.id)) {
       this.graph.addNode(artifact.id, { ...artifact });
     }

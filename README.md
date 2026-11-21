@@ -16,7 +16,7 @@ ContextForge AI organizes issue context into a traceable engineering graph. It i
 
 For an issue opened in Jira:
 
-1. The Custom UI receives issue key, optional issue ID, and Atlassian site context.
+1. The Custom UI receives issue key and optional issue ID from Jira context.
 2. The Forge resolver validates the invoking tenant and account.
 3. The Jira connector retrieves the issue through `api.asUser(accountId)`.
 4. Zod validates the Jira payload and generated response.
@@ -170,3 +170,11 @@ This workflow requires a live Forge installation and authorized Jira site.
 ## License
 
 ContextForge AI is licensed under the MIT License in [LICENSE](LICENSE). Third-party package and license details are documented in [Dependency and License Inventory](docs/DEPENDENCY_LICENSE_INVENTORY.md) and [Third-Party Notices](THIRD_PARTY_NOTICES.md).
+
+## Codegeist 2026 readiness
+
+- [Codegeist requirements alignment](docs/CODEGEIST_2026_REQUIREMENTS.md)
+- [Competition roadmap](docs/CODEGEIST_ROADMAP.md)
+- [Internal judge scorecard](docs/JUDGE_SCORECARD.md)
+
+These documents separate verified implementation evidence from planned, deferred and submission work. Live Jira, deployment, installation and bonus prize functionality remain unverified until independently evidenced.

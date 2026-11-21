@@ -1,11 +1,11 @@
 import api, { route } from "@forge/api";
 import { z } from "zod";
-import type { Artifact } from "../../domain/contracts";
+import { isTrustedAtlassianHttpsUrl, type Artifact } from "../../domain/contracts";
 import type { Connector } from "./types";
 
 const JiraSearchIssueSchema = z.object({
-  id: z.string(),
-  key: z.string(),
+  id: z.string().regex(/^\d+$/),
+  key: z.string().regex(/^[A-Z][A-Z0-9_]*-\d+$/),
   fields: z.object({
     summary: z.string(),
     updated: z.string().optional(),
@@ -17,8 +17,20 @@ const JiraSearchSchema = z.object({
 });
 
 export const JiraIssueSchema = z.object({
-  id: z.string(),
+  id: z.string().regex(/^\d+$/),
   key: z.string().regex(/^[A-Z][A-Z0-9_]*-\d+$/),
+  self: z.string().superRefine((value, ctx) => {
+    let url: URL;
+    try {
+      url = new URL(value);
+    } catch {
+      ctx.addIssue({ code: "custom", message: "Malformed Jira API URL" });
+      return;
+    }
+    if (!isTrustedAtlassianHttpsUrl(value)) {
+      ctx.addIssue({ code: "custom", message: "Jira API URL must be an HTTPS Atlassian host" });
+    }
+  }),
   fields: z.object({
     summary: z.string(),
     description: z.unknown().nullable().optional(),
@@ -38,11 +50,21 @@ export const JiraIssueSchema = z.object({
     issuelinks: z.array(z.object({
       id: z.string(),
       type: z.object({ name: z.string(), outward: z.string(), inward: z.string() }),
-      outwardIssue: z.object({ id: z.string(), key: z.string(), fields: z.object({ summary: z.string().optional(), status: z.object({ name: z.string() }).optional() }).optional() }).optional(),
-      inwardIssue: z.object({ id: z.string(), key: z.string(), fields: z.object({ summary: z.string().optional(), status: z.object({ name: z.string() }).optional() }).optional() }).optional(),
+      outwardIssue: z.object({ id: z.string().regex(/^\d+$/), key: z.string().regex(/^[A-Z][A-Z0-9_]*-\d+$/), fields: z.object({ summary: z.string().optional(), status: z.object({ name: z.string() }).optional() }).optional() }).optional(),
+      inwardIssue: z.object({ id: z.string().regex(/^\d+$/), key: z.string().regex(/^[A-Z][A-Z0-9_]*-\d+$/), fields: z.object({ summary: z.string().optional(), status: z.object({ name: z.string() }).optional() }).optional() }).optional(),
     })).default([]),
   }),
-}).passthrough();
+}).passthrough().superRefine((issue, ctx) => {
+  try {
+    const selfUrl = new URL(issue.self);
+    if (selfUrl.pathname !== `/rest/api/3/issue/${issue.id}` &&
+        selfUrl.pathname !== `/rest/api/2/issue/${issue.id}`) {
+      ctx.addIssue({ code: "custom", message: "Jira self URL does not match issue ID" });
+    }
+  } catch {
+    ctx.addIssue({ code: "custom", message: "Malformed Jira self URL" });
+  }
+});
 
 export type JiraIssue = z.infer<typeof JiraIssueSchema>;
 

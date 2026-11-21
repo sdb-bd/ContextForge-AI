@@ -14,20 +14,14 @@ export interface JiraIssueReader {
 export interface ResolverContext {
   cloudId?: string;
   accountId?: string;
+  siteUrl?: string;
+  installContext?: unknown;
 }
 
 const IssueIntelligenceInput = z.object({
   issueKey: JiraIssueIntelligenceInputSchema.shape.issueKey,
   issueId: z.string().regex(/^\d+$/).optional(),
-  siteUrl: z.string().url().refine((value) => {
-    try {
-      const url = new URL(value);
-      return url.protocol === "https:" && (url.hostname.endsWith(".atlassian.net") || url.hostname.endsWith(".jira.com"));
-    } catch {
-      return false;
-    }
-  }, "siteUrl must be an Atlassian HTTPS site"),
-});
+}).strict();
 
 export async function handleJiraIssueIntelligence(
   payload: unknown,
@@ -37,7 +31,7 @@ export async function handleJiraIssueIntelligence(
 ) {
   const tenantId = context?.cloudId;
   const accountId = context?.accountId;
-  if (!tenantId || !accountId) {
+  if (!tenantId?.trim() || !accountId?.trim()) {
     return {
       status: "forbidden",
       code: "AUTH_CONTEXT_REQUIRED",
@@ -56,6 +50,32 @@ export async function handleJiraIssueIntelligence(
 
   try {
     const issue = await reader.getIssue(parsed.data.issueKey, tenantId, accountId, parsed.data.issueId);
+    if (context?.siteUrl) {
+      try {
+        const resolverUrl = new URL(context.siteUrl);
+        const issueUrl = new URL(issue.self);
+        const allowedResolver = resolverUrl.protocol === "https:" &&
+          resolverUrl.username === "" &&
+          resolverUrl.password === "" &&
+          resolverUrl.port === "" &&
+          resolverUrl.search === "" &&
+          resolverUrl.hash === "" &&
+          (!resolverUrl.pathname || resolverUrl.pathname === "/");
+        if (!allowedResolver || resolverUrl.origin !== issueUrl.origin) {
+          return {
+            status: "error",
+            code: "ISSUE_CONTEXT_MISMATCH",
+            message: "Jira returned an issue that does not match the requested tenant site.",
+          };
+        }
+      } catch {
+        return {
+          status: "error",
+          code: "ISSUE_CONTEXT_MISMATCH",
+          message: "Jira returned an issue that does not match the requested tenant site.",
+        };
+      }
+    }
     if (issue.key !== parsed.data.issueKey ||
       (parsed.data.issueId && issue.id !== parsed.data.issueId)) {
       return {
@@ -71,7 +91,6 @@ export async function handleJiraIssueIntelligence(
         accountId,
         issue,
         observedAt,
-        parsed.data.siteUrl,
       ),
     };
     const validated = JiraIssueIntelligenceResponseSchema.safeParse(response);
