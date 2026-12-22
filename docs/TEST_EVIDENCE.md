@@ -5,19 +5,32 @@
 | Command | Outcome |
 |---|---|
 | `npm run typecheck` | Exit 0 |
+| `npm run lint` | Exit 0 |
 | `npm test` | Exit 0; 25 tests passed, 0 failed |
 | `npm run build:frontend` | Exit 0; build passed; Vite reported existing Zod annotation, output-directory, and >500 kB chunk warnings (largest chunk 559.36 kB) |
 | `npm run forge:validate` | Exit 0; Forge CLI reported “No issues found.” |
 | `git diff --check` | Exit 0 |
 
-Current dependency audit evidence:
+Latest dependency audit and verification checkpoint (2026-12-20):
 
-- `npm audit --omit=dev`: exit 0; 0 vulnerabilities.
-- Full `npm audit`: exit 1; 32 findings — 3 low, 19 moderate, 10 high, 0 critical.
-- Findings are predominantly development/toolchain dependencies in the Forge CLI chain.
-- Forced remediation and incompatible Forge CLI/API/Bridge downgrades were rejected.
-- Existing overrides remain unchanged.
-- The 32-finding development-toolchain risk is temporary and conditional and is not resolved.
+- `npm run typecheck`: exit 0.
+- `npm test`: exit 0; 61 passed, 0 failed.
+- `npm run build:frontend`: exit 0; Zod annotation, output-directory, and >500 kB chunk warnings remain.
+- `npm run forge:validate`: exit 0; Forge CLI 16.2.0 reported "No issues found."
+- `forge whoami`: authenticated account verified; account identity and email excluded from evidence.
+- `npm audit --omit=dev`: exit 0; 0 findings.
+- Full `npm audit`: exit 0; 0 findings.
+- `npm ls --all`: exit 0.
+- `npm outdated`: exit 1; Forge CLI 16.2.0 is current; other direct packages have newer releases.
+- `npm audit fix --dry-run`: no additional changes proposed after compatible updates.
+- `git diff --check`: exit 0.
+- Local frontend runtime: `http://127.0.0.1:4173/` returned HTTP 200 and displayed ContextForge AI. Outside Atlassian, the page rendered the expected `Jira issue context could not be loaded` state. Browser verification showed no bridge console crash after deferred bridge loading.
+- Live Jira demo site: `one-atlas-e7f2n.atlassian.net` provisioned and app deployed/installed in development.
+- Live browser REST: `/myself`, CLSD-1, CLSD-2, and CLSD-3 returned 200; NOPE-999999 returned 404.
+- Live installed app: ContextForge module and issue context rendered on CLSD-1.
+- Live resolver: PASS after switching to current-user `api.asUser()`; CLSD-1 returned live partial evidence.
+- Live CLSD-1 UI: 67% completeness; missing due date and labels; ready release status; 0 dependencies and impacted artifacts; confirmed Jira issue evidence.
+- Desktop and mobile-width browser checks rendered without horizontal overflow in the browser client. Standalone browser output is not live Jira evidence.
 
 ## Unit coverage
 
@@ -65,9 +78,9 @@ Current dependency audit evidence:
 
 The resolver and search unit tests use test doubles at connector boundaries to exercise authorization, validation, search dispatch, and error mapping. Production continues to use the real Jira connector; the test doubles are not production paths and do not claim real Jira connectivity.
 
-No real Jira response, no real Jira permission denial, and no real Forge deployment evidence exists in this environment.
+Live Jira issue retrieval, real issue metadata, real deployment and installation are now verified for the demo site. Live permission-denial and issue-link edge cases remain separately unverified.
 
-## Live Jira pre-flight evidence (2026-11-22)
+## Historical live Jira pre-flight evidence (2026-11-22)
 
 Read-only environment checks:
 
@@ -76,7 +89,7 @@ Read-only environment checks:
 | Git | `main` checked out at `64a6cf9b498d1aae3cea9e8bebb6139db13605c3`; working tree clean |
 | Node.js | `v24.22.1` |
 | npm | `11.19.1` |
-| Forge CLI | `15.1.0` |
+| Forge CLI | `16.2.0` global |
 | Forge authentication | Authenticated CLI session; account identity was verified, but account credentials and account IDs are excluded from this report |
 | Registered app | Manifest app ID confirmed: `ari:cloud:ecosystem::app/7d6e1b55-677a-4ccd-9d72-f63f5176995c` |
 | Forge environments | Development, staging, and production environments exist |
@@ -86,8 +99,8 @@ Read-only environment checks:
 | Staging manifest render | Same manifest result |
 | Production manifest render | Same manifest result |
 | `npm run typecheck` | Exit 0 |
-| `npm test` | Exit 0; 50 tests passed, 0 failed |
+| `npm test` | Exit 0; 61 tests passed, 0 failed |
 | `npm run build:frontend` | Exit 0 |
-| `npm run forge:validate` | Exit 0; no issues found |
+| `npm run forge:validate` | Not verifiable after Forge CLI logged out; prior historical lint result was no issues |
 
-No deployment, installation, Jira API call, or Jira issue mutation was performed.
+Historical checkpoint: no deployment or live Jira evidence existed at that checkpoint.

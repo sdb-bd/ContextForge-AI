@@ -13,7 +13,7 @@ modules:
       handler: backend/index.handler
 resources:
   - key: main
-    path: src/frontend
+    path: dist/frontend
     tunnel:
       port: 3000
 app:

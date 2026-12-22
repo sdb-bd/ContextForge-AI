@@ -25,7 +25,7 @@ This is an internal planning matrix, not a restatement or invention of official 
 - `api.asUser(accountId)`.
 - Zod contracts.
 - Graphology graph and evidence engine.
-- 41 local tests and Forge lint.
+- 61 local tests; Forge lint passes after authentication.
 
 **Acceptance criteria**
 
@@ -35,7 +35,7 @@ This is an internal planning matrix, not a restatement or invention of official 
 - Evidence fields link to retrieved issue context.
 - Judge installation succeeds.
 
-**Current status:** Implemented locally; live installation blocked.
+**Current status:** Implemented, deployed and installed; live CLSD-1 resolver evidence verified.
 
 ## Design
 
@@ -129,4 +129,4 @@ This is an internal planning matrix, not a restatement or invention of official 
 - Judge installation link and setup instructions are available.
 - Demo contains no unauthorized copyrighted content.
 
-**Current status:** NOT STARTED.
+**Current status:** Script, storyboard, and checklist prepared; recording blocked until a hosted Jira demo is available.

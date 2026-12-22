@@ -2,7 +2,7 @@
 
 ## Phase 1 - Jira Issue Intelligence
 
-Status: **PHASE 1 — IMPLEMENTATION COMPLETE / EXTERNAL ACCEPTANCE BLOCKED**
+Status: **PHASE 1 — IMPLEMENTATION AND LIVE JIRA VERIFIED**
 
 Status categories:
 
@@ -19,9 +19,9 @@ Status categories:
 
 Competition task IDs:
 
-- `CG-01` — LIVE JIRA: BLOCKED — authorized development site and owner-approved deployment/install.
-- `CG-02` — JUDGE INSTALL: NOT STARTED — blocked by live deployment.
-- `CG-03` — DEMO DATA: NOT STARTED — owner-approved Jira test data required.
+- `CG-01` — LIVE JIRA: VERIFIED — demo site, development deployment, installation, live CLSD-1 retrieval.
+- `CG-02` — JUDGE INSTALL: VERIFIED — app deployed to development and installed on the Jira demo site.
+- `CG-03` — DEMO DATA: VERIFIED — read-only CLSD-1/2/3 data and NOPE-999999 404 scenario.
 - `CG-04` — DEMO VIDEO: NOT STARTED — no public or copyrighted media evidence exists.
 - `CG-05` — DEVPOST: NOT STARTED — English submission and category selection pending.
 - `CG-06` — ROVO AGENT: DEFERRED — no live Rovo verification.
@@ -30,9 +30,11 @@ Competition task IDs:
 
 Acceptance criteria:
 
-- [x] Forge manifest validates in CLI (`npm run forge:validate`: no issues found)
-- [ ] Jira issue panel installs on a test site (BLOCKED)
-- [ ] Real Jira issue retrieved through invoking-user authorization (BLOCKED)
+- [x] Historical Forge manifest lint passed in the earlier authenticated checkpoint
+- [x] Jira issue panel installs on a test site
+- [x] Jira demo site discovered and app installed
+- [x] Real Jira issue retrieved through invoking-user Forge authorization
+- [x] Live Jira verification report: see [REAL_JIRA_INTEGRATION_VERIFICATION.md](REAL_JIRA_INTEGRATION_VERIFICATION.md)
 - [x] Issue represented in Engineering Context Graph (locally tested)
 - [x] Findings include traceable Jira evidence (locally tested)
 - [x] Change-impact and risk analysis executes (locally tested)
@@ -40,16 +42,16 @@ Acceptance criteria:
 - [ ] Integration tests pass against a real Atlassian site
 - [x] Security unit tests pass
 - [x] Phase 1 historical unit tests pass: 25
-- [x] Phase 2 current unit tests pass: 50
+- [x] Phase 2 current unit tests pass: 61
 - [x] Typecheck passes
 - [x] Frontend build passes
 - [x] Production dependency audit passes
 - [x] Phase 1 search is Jira-only; Confluence, Bitbucket, Teamwork Graph, Rovo Agent, and MCP are deferred
-- [ ] Development toolchain audit risk resolved — temporary conditional acceptance documented
+- [x] Project full and production dependency audits pass
 
 ## Phase 2 - Evidence and Context Engine
 
-Status: **IMPLEMENTATION COMPLETE / LIVE VERIFICATION BLOCKED**
+Status: **IMPLEMENTATION COMPLETE / LIVE JIRA VERIFIED**
 
 - [x] Engineering Context Graph implemented locally
 - [x] Jira issue-link relationship model implemented
@@ -61,8 +63,8 @@ Status: **IMPLEMENTATION COMPLETE / LIVE VERIFICATION BLOCKED**
 - [x] Graph limits and duplicate/conflict handling implemented
 - [x] Jira timeout, retry, and error classification implemented
 - [x] Local security and frontend-state tests pass
-- [ ] Live Jira retrieval and real issue-link evidence
-- [ ] Live permission, tenant, and deployment verification
+- [x] Live Jira retrieval on CLSD-1
+- [ ] Issue-link and live permission/tenant edge cases
 
 See [Phase 2 Completion Report](PHASE_2_COMPLETION_REPORT.md).
 
@@ -90,15 +92,13 @@ See [Phase 2 Completion Report](PHASE_2_COMPLETION_REPORT.md).
 
 ## External blockers
 
-- No recorded Forge deployment or app installation was found.
-- The development, staging, and production environments exist, but deployment history is empty.
-- No Jira test site
-- No real Jira issue integration evidence
-- Forge deployment/install verification is intentionally not performed in this task
+- Live demo site, deployment and installation are verified.
+- Issue-link edge cases and live permission-denied behavior remain unverified.
+- Public demo recording and Devpost submission require owner action.
 
 ## Live verification pre-flight (2026-11-22)
 
-- Forge CLI `15.1.0` is authenticated.
+- Historical pre-flight used Forge CLI `15.1.0`; current verification uses authenticated Forge CLI `16.2.0`.
 - The configured app ID resolves the existing application.
 - Development is the CLI default environment.
 - Development, staging, and production manifest renders preserve the Jira issue panel, `backend/index.handler`, Custom UI resource, Node.js 22 runtime, and `read:jira-work`.
@@ -111,7 +111,7 @@ See [Phase 2 Completion Report](PHASE_2_COMPLETION_REPORT.md).
 - Remediation: frontend payloads now contain only issue key and optional issue ID; resolver input rejects extra tenant/site fields.
 - Evidence source URLs are constructed from the validated Jira API `self` field, with HTTPS Atlassian-host, userinfo, port, query, fragment, and hostname checks.
 - Tenant and invoking-account values remain backend resolver-context values and are required before retrieval.
-- Independent security review added stricter Jira response, evidence URL, and cross-tenant relationship coverage; 50 current tests pass locally.
+- Independent security review added stricter Jira response, evidence URL, and cross-tenant relationship coverage; 61 current tests pass locally.
 - Live tenant, resolver-context, and Jira API behavior remains unverified.
 - Generic graph-analysis resolvers accept caller-supplied tenant-tagged graph data and require live/server-side verification before treating them as authoritative.
 
@@ -128,6 +128,4 @@ See [Phase 2 Completion Report](PHASE_2_COMPLETION_REPORT.md).
 
 ## Development toolchain risk
 
-Full `npm audit` reports 32 findings: 3 low, 19 moderate, 10 high, and 0 critical. `npm audit --omit=dev` reports 0 vulnerabilities. The findings are predominantly in development/Forge CLI tooling, and forced or incompatible Forge package downgrades were rejected.
-
-Risk status: **TEMPORARY AND CONDITIONAL — NOT RESOLVED**. Re-audit after compatible Forge toolchain updates and avoid blind `npm audit fix --force`. Existing pins and lockfiles are preserved; ephemeral least-privilege CI and restricted exposure of development servers/tunnels remain recommended mitigations.
+As of 2026-12-20, the project-local Forge CLI dependency was removed because it was not needed for application runtime and was the source of the nested audit findings. Full `npm audit` and `npm audit --omit=dev` both report 0 findings, and `npm ls --all` exits 0. Forge CLI 16.2.0 remains an authenticated global tool for lint, deployment and installation.

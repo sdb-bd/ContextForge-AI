@@ -12,18 +12,18 @@ This document is a working competition checklist for ContextForge AI. It supplem
 
 | Requirement | Current evidence | Status |
 |---|---|---|
-| Atlassian Forge app | Registered app ID and `manifest.yml` remain present | **VERIFIED locally** |
+| Atlassian Forge app | Registered app ID, authenticated Forge CLI, and linted manifest are present | **VERIFIED locally** |
 | At least one Atlassian product/platform integration | Jira issue panel and Jira API connector | **IMPLEMENTED; LIVE VERIFICATION BLOCKED** |
-| Functional installation in judges' test environment | No deployment or installation evidence | **NOT STARTED** |
+| Functional installation in judges' test environment | App deployed to development and installed on the authorized Jira demo site | **VERIFIED; public judge installation link not published** |
 | Consistent operation on intended platform | Forge lint, Node 24 build, Custom UI build | **PARTIAL** |
 | Original work and IP compliance | Greenfield implementation and project originality audit | **VERIFIED for repository presentation; external source comparison not performed** |
 | Third-party license compliance | MIT project license, direct dependency inventory, third-party notice draft | **PARTIAL — transitive attribution remains incomplete** |
 | Required installation instructions | README has setup and judge workflow | **PARTIAL — live judge site instructions require final test evidence** |
 | English submission materials | Repository documentation is in English | **VERIFIED** |
-| Working demonstration video under 5 minutes | None | **NOT STARTED** |
+| Working demonstration video under 5 minutes | Four-minute script and recording checklist prepared | **SCRIPT READY; RECORDING BLOCKED until hosted demo is available** |
 | Public YouTube video | None | **NOT STARTED** |
 | Devpost submission | None | **NOT STARTED** |
-| Judges installation link | No deployment or installation link | **BLOCKED** |
+| Judges installation link | Development app installed on the authorized demo Jira site | **VERIFIED LOCALLY; public judge link not published** |
 | Configuration/setup instructions | README and integration/security docs | **PARTIAL** |
 
 ## Main judging criteria
@@ -32,7 +32,7 @@ The five equally weighted judging criteria are treated as an internal delivery m
 
 | Criterion | Required evidence | Acceptance checklist |
 |---|---|---|
-| Technological Implementation | Real Forge resolver, Jira API call, validation, graph, evidence, security boundaries | Live Jira issue retrieval; real permission states; deployment/install evidence; 41 local tests |
+| Technological Implementation | Real Forge resolver, Jira API call, validation, graph, evidence, security boundaries | Live Jira issue retrieval; real permission states; deployment/install evidence; 61 local tests |
 | Design | Clear issue panel, graph, evidence and risk states | Accessible, responsive UI; no empty or misleading states; evidence navigation |
 | Potential Impact | Engineering workflow benefit and measurable use case | Problem statement; demo scenario; outcome examples from real issues |
 | Innovation/Idea | Evidence-first engineering context rather than generic issue summary | Explainability, provenance, context completeness, impact and readiness strategy |
@@ -102,3 +102,7 @@ forge install -e development
 ## Deadline
 
 The supplied deadline is **December 22, 2026, 12:00 PM Pacific Time**. It requires timezone-aware confirmation. Do not convert it to Bangladesh or local time by assumption.
+
+Official submission-site verification was retried on 2026-12-20. Both Codegeist/Devpost endpoints returned HTTP 403, so this deadline and any rules should be rechecked on an accessible official submission page before submission. No deadline or rule change has been assumed.
+
+As of 2026-12-22, the supplied deadline has passed according to the supplied timezone. Official submission sources returned HTTP 403 during verification. Submission status is not claimed.

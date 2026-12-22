@@ -7,6 +7,40 @@ export type JiraPanelLoadState =
   | { kind: "partial"; message: string }
   | { kind: "success"; message: string };
 
+export function extractJiraIssueContext(context: unknown): { issueKey: string; issueId?: string } | null {
+  if (!context || typeof context !== "object") return null;
+  const root = context as Record<string, unknown>;
+  const extension = root.extension;
+  if (!extension || typeof extension !== "object") return null;
+  const ext = extension as Record<string, unknown>;
+  const jira = ext.jira && typeof ext.jira === "object" ? ext.jira as Record<string, unknown> : {};
+  const issue = ext.issue && typeof ext.issue === "object" ? ext.issue as Record<string, unknown> : {};
+  const issueContext = ext.issueContext && typeof ext.issueContext === "object"
+    ? ext.issueContext as Record<string, unknown>
+    : {};
+
+  const issueKey = [
+    ext.issueKey,
+    jira.issueKey,
+    issueContext.issueKey,
+    issue.key,
+  ].find((value): value is string =>
+    typeof value === "string" && /^[A-Z][A-Z0-9_]*-\d+$/.test(value),
+  );
+  if (!issueKey) return null;
+
+  const issueIdValue = [
+    ext.issueId,
+    jira.issueId,
+    issueContext.issueId,
+    issue.id,
+  ].find((value): value is string | number =>
+    typeof value === "string" ? /^\d+$/.test(value) : typeof value === "number",
+  );
+  const issueId = issueIdValue === undefined ? undefined : String(issueIdValue);
+  return issueId ? { issueKey, issueId } : { issueKey };
+}
+
 export function initialJiraPanelState(): JiraPanelLoadState {
   return { kind: "loading", message: "Loading Jira issue context..." };
 }

@@ -4,7 +4,7 @@
 |---|---|---|---|---|---|---|---|
 | Jira issue panel | `jira:issuePanel` | `read:jira-work` | Custom UI receives Jira issue context and invokes the issue-intelligence resolver | Yes | Manifest lint and unit/build evidence | No | Active Phase 1; deployment/install blocked |
 | Jira issue retrieval | Forge `api.asUser(accountId)` | `read:jira-work` | GET `/rest/api/3/issue/{issueKey}` | Yes | Connector/service tests | No | Active implementation; real-site verification blocked |
-| Jira search | Forge `api.asUser(accountId)` | `read:jira-work` | Jira JQL search; resolver accepts Jira only and defaults to Jira | Yes | Search-boundary unit tests | No | Active implementation; live Jira verification blocked |
+| Jira search | Forge `api.asUser()` | `read:jira-work` | Jira JQL search; resolver accepts Jira only and defaults to Jira | Yes | Search-boundary unit tests | Live demo verified for issue retrieval | Active implementation |
 | Confluence | Not declared | None | No active connector or resolver path | No | Source-boundary tests reject it | No | Deferred |
 | Bitbucket | Not declared | None | Preserved connector is under `deferred-integrations/`, outside active `src/`; no resolver import or call | No | Source-boundary tests reject it | No | Deferred |
 | Teamwork Graph | Not declared | None | No active endpoint, scope, or invocation | No | No | No | Deferred |

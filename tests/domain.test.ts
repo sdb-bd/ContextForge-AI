@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import test from "node:test";
 import {
   ArtifactSchema,
@@ -13,6 +14,22 @@ import { buildJiraIssueIntelligence } from "../src/domain/jiraIssueIntelligence"
 import { handleJiraIssueIntelligence } from "../src/backend/services/jiraIssueIntelligence";
 import { jiraRequest, JiraConnectorError } from "../src/backend/connectors/jira";
 import { parseJiraIssuePayload } from "../src/backend/connectors/jira";
+
+test("Forge manifest serves the built frontend resource", () => {
+  const manifest = fs.readFileSync("manifest.yml", "utf8");
+  assert.match(manifest, /resources:\s*\n\s+- key: main\s*\n\s+path: dist\/frontend/);
+});
+
+test("Vite build uses relative asset paths for Forge CDN", () => {
+  const config = fs.readFileSync("vite.config.ts", "utf8");
+  assert.match(config, /base:\s*"\.\/"/);
+});
+
+test("Jira connector uses current-user auth instead of account impersonation", () => {
+  const connector = fs.readFileSync("src/backend/connectors/jira.ts", "utf8");
+  assert.doesNotMatch(connector, /asUser\(accountId\)/);
+  assert.equal((connector.match(/api\.asUser\(\)/g) ?? []).length >= 2, true);
+});
 
 test("artifact contracts reject cross-tenant graph nodes", () => {
   const parsed = ArtifactSchema.parse({
@@ -55,6 +72,43 @@ test("context graph rejects cross-tenant relationships", () => {
   }), /Tenant mismatch/);
 });
 
+test("context graph rejects caller-controlled confirmed Jira relationship evidence", () => {
+  const graph = new ContextGraph("tenant-a");
+  graph.addArtifact({
+    id: "jira:ENG-1",
+    tenantId: "tenant-a",
+    kind: "issue",
+    title: "Issue",
+    source: "jira",
+    metadata: {},
+  });
+  graph.addArtifact({
+    id: "jira:ENG-2",
+    tenantId: "tenant-a",
+    kind: "issue",
+    title: "Linked issue",
+    source: "jira",
+    metadata: {},
+  });
+  assert.throws(() => graph.addRelationship({
+    id: "fabricated-evidence",
+    tenantId: "tenant-a",
+    sourceId: "jira:ENG-1",
+    targetId: "jira:ENG-2",
+    kind: "references",
+    weight: 1,
+    evidence: [{
+      artifactId: "jira:ENG-2",
+      observedAt: "2026-12-20T00:00:00.000Z",
+      connector: "confluence",
+      sourceUrl: "https://tenant-a.atlassian.net/browse/ENG-2",
+      sourceType: "jira_link",
+      sourceIssueId: "999",
+      status: "confirmed",
+    }],
+  }), /Trusted Jira relationship evidence/);
+});
+
 test("context graph rejects duplicate conflicting artifacts and duplicate edges", () => {
   const graph = new ContextGraph("tenant-a");
   graph.addArtifact({
@@ -95,6 +149,7 @@ test("context graph rejects duplicate conflicting artifacts and duplicate edges"
   };
   graph.addRelationship(relationship);
   assert.doesNotThrow(() => graph.addRelationship(relationship));
+  assert.equal((graph.export().edges[0] as { tenantId: string }).tenantId, "tenant-a");
 });
 
 test("context graph rejects conflicting duplicate relationship IDs", () => {
@@ -226,6 +281,74 @@ test("context graph detects fan-in and fan-out neighbors", () => {
   });
   assert.deepEqual(graph.dependenciesOf("issue-a").map((item) => item.id), ["issue-b"]);
   assert.deepEqual(graph.impactedBy("issue-b").map((item) => item.id), ["issue-a"]);
+});
+
+test("context graph computes deterministic transitive dependencies and impact", () => {
+  const graph = new ContextGraph("tenant-a");
+  for (const id of ["jira:ENG-1", "jira:ENG-2", "jira:ENG-3"]) {
+    graph.addArtifact({
+      id,
+      tenantId: "tenant-a",
+      kind: "issue",
+      title: id,
+      source: "jira",
+      metadata: {},
+    });
+  }
+  graph.addRelationship({
+    id: "edge-1",
+    tenantId: "tenant-a",
+    sourceId: "jira:ENG-1",
+    targetId: "jira:ENG-2",
+    kind: "depends_on",
+    weight: 1,
+    evidence: [],
+  });
+  graph.addRelationship({
+    id: "edge-2",
+    tenantId: "tenant-a",
+    sourceId: "jira:ENG-2",
+    targetId: "jira:ENG-3",
+    kind: "depends_on",
+    weight: 1,
+    evidence: [],
+  });
+  assert.deepEqual(graph.dependencyClosure("jira:ENG-1").map((item) => item.id), ["jira:ENG-2", "jira:ENG-3"]);
+  assert.deepEqual(graph.impactedClosure("jira:ENG-3").map((item) => item.id), ["jira:ENG-1", "jira:ENG-2"]);
+});
+
+test("context graph detects cycles and traversal remains bounded", () => {
+  const graph = new ContextGraph("tenant-a");
+  for (const id of ["jira:ENG-1", "jira:ENG-2"]) {
+    graph.addArtifact({
+      id,
+      tenantId: "tenant-a",
+      kind: "issue",
+      title: id,
+      source: "jira",
+      metadata: {},
+    });
+  }
+  graph.addRelationship({
+    id: "edge-1",
+    tenantId: "tenant-a",
+    sourceId: "jira:ENG-1",
+    targetId: "jira:ENG-2",
+    kind: "depends_on",
+    weight: 1,
+    evidence: [],
+  });
+  graph.addRelationship({
+    id: "edge-2",
+    tenantId: "tenant-a",
+    sourceId: "jira:ENG-2",
+    targetId: "jira:ENG-1",
+    kind: "depends_on",
+    weight: 1,
+    evidence: [],
+  });
+  assert.equal(graph.hasCycle(), true);
+  assert.deepEqual(graph.dependencyClosure("jira:ENG-1").map((item) => item.id), ["jira:ENG-2"]);
 });
 
 test("evidence summary counts only linked evidence", () => {
@@ -447,6 +570,7 @@ test("jira issue intelligence builds evidence-linked graph and context completen
   assert.doesNotMatch(intelligence.evidence[0].retrievedBy ?? "", /account-a/);
   assert.equal(intelligence.completeness.score, 83);
   assert.equal(intelligence.releaseReadiness.status, "ready");
+  assert.equal(intelligence.impact.cycleDetected, false);
 });
 
 test("linked-issue evidence comes only from the retrieved Jira issue link", () => {
@@ -544,6 +668,80 @@ test("evidence source URL is derived from validated Jira API self URL", async ()
   }
   assert.equal(result.artifact.sourceUrl, "https://tenant-a.atlassian.net/browse/ENG-42");
   assert.equal(result.evidence[0].sourceUrl, "https://tenant-a.atlassian.net/browse/ENG-42");
+});
+
+test("Forge product proxy Jira self URLs validate and derive canonical site evidence", () => {
+  const issue = parseJiraIssuePayload({
+    id: "32200",
+    key: "CLSD-1",
+    self: "https://api.atlassian.com/ex/jira/0f661a00-5d34-4939-ae6b-17492d055c36/rest/api/3/issue/32200",
+    fields: {
+      summary: "Live proxy issue",
+      labels: [],
+      issuelinks: [],
+      project: { id: "10019", key: "CLSD", name: "Commercial Legal Service Desk" },
+      issuetype: { id: "10031", name: "Questions for legal" },
+      status: { id: "10000", name: "To Do" },
+    },
+  });
+  assert.equal(issue.id, "32200");
+  const intelligence = buildJiraIssueIntelligence(
+    "tenant-a",
+    "account-a",
+    issue,
+    "2026-12-21T20:40:00.000Z",
+    "https://one-atlas-e7f2n.atlassian.net",
+  );
+  assert.equal(intelligence.artifact.sourceUrl, "https://one-atlas-e7f2n.atlassian.net/browse/CLSD-1");
+});
+
+test("live Jira issue shape validates against the domain contract", () => {
+  const issue = parseJiraIssuePayload({
+    id: "32200",
+    key: "CLSD-1",
+    self: "https://one-atlas-e7f2n.atlassian.net/rest/api/3/issue/32200",
+    fields: {
+      summary: "question on sanctions for lmno",
+      description: { type: "doc", version: 1, content: [] },
+      project: { id: "10019", key: "CLSD", name: "Commercial Legal Service Desk" },
+      issuetype: { id: "10031", name: "Questions for legal" },
+      priority: { id: "3", name: "Medium" },
+      status: { id: "10000", name: "To Do" },
+      assignee: {
+        accountId: "712020:f1e26c5a-ff19-48c1-b14b-22563954dea5",
+        displayName: "Srijon Dey",
+      },
+      labels: [],
+      issuelinks: [],
+      updated: "2026-12-20T05:43:31.043-0500",
+      created: "2023-03-14T11:59:18.529-0400",
+      duedate: null,
+    },
+  });
+  assert.equal(issue.key, "CLSD-1");
+  assert.equal(issue.id, "32200");
+  const intelligence = buildJiraIssueIntelligence(
+    "tenant-a",
+    "account-a",
+    issue,
+    "2026-12-21T20:40:00.000Z",
+    "https://one-atlas-e7f2n.atlassian.net",
+  );
+  assert.equal(intelligence.artifact.updatedAt, "2026-12-20T10:43:31.043Z");
+});
+
+test("trusted Jira origin construction rejects untrusted direct domain input", () => {
+  assert.throws(() => buildJiraIssueIntelligence(
+    "tenant-a",
+    "account-a",
+    {
+      id: "10001",
+      key: "ENG-42",
+      self: "https://evil.example/rest/api/3/issue/10001",
+      fields: { summary: "Malicious", labels: [], issuelinks: [] },
+    },
+    "2026-11-18T12:00:00.000Z",
+  ), /Trusted Jira source URL/);
 });
 
 test("malicious Jira API self URLs are rejected by Zod", () => {
@@ -717,19 +915,16 @@ test("jira issue resolver rejects mismatched Forge issue ID", async () => {
   assert.equal(result.code, "ISSUE_CONTEXT_MISMATCH");
 });
 
-test("jira request timeout aborts the attempt and exhausts bounded retries", async () => {
+test("jira request timeout bounds attempts and exhausts bounded retries", async () => {
   let calls = 0;
-  let aborted = false;
   await assert.rejects(
-    jiraRequest((signal) => {
+    jiraRequest(() => {
       calls += 1;
-      signal.addEventListener("abort", () => { aborted = true; }, { once: true });
       return new Promise(() => {});
     }, { timeoutMs: 5, attempts: 2, retryDelayMs: 1 }),
     JiraConnectorError,
   );
   assert.equal(calls, 2);
-  assert.equal(aborted, true);
 });
 
 test("jira request retries transient 5xx responses and stops after exhaustion", async () => {

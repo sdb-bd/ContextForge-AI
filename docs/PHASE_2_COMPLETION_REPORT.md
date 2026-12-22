@@ -2,9 +2,9 @@
 
 ## Status
 
-**IMPLEMENTATION COMPLETE — LIVE VERIFICATION BLOCKED**
+**LIVE JIRA VERIFIED**
 
-Phase 2 implementation is complete in source and locally verified. Live Jira retrieval, development deployment, app installation, and real tenant verification remain blocked by explicit owner authorization and an authorized Jira test site.
+Phase 2 implementation is deployed and live-verified. Live browser Jira REST, installed UI, and resolver Jira retrieval now pass.
 
 ## Scope
 
@@ -99,9 +99,13 @@ Actual final commands:
 | Command | Result |
 |---|---|
 | `npm run typecheck` | Exit 0 |
-| `npm test` | Exit 0; 50 tests passed, 0 failed |
+| `npm test` | Exit 0; 61 tests passed, 0 failed |
 | `npm run build:frontend` | Exit 0 |
-| `npm run forge:validate` | Exit 0; no issues found |
+| `npm run forge:validate` | Exit 0; Forge CLI 16.2.0 reported “No issues found.” |
+| `npm audit --omit=dev` | Exit 0; 0 findings after `@forge/bridge` 7.5.1 and `minimatch` 11.0.19 updates |
+| `npm audit` | Exit 0; 0 findings |
+| `npm audit --omit=dev` | Exit 0; 0 findings |
+| `npm ls --all` | Exit 0 |
 | `git diff --check` | Exit 0 |
 
 Test categories include tenant isolation, URL and hostname attacks, Jira key/ID mismatches, malformed payloads, missing authorization, graph limits, duplicate/conflicting graph data, risk/readiness, evidence provenance, and frontend state classification.
@@ -112,50 +116,48 @@ These are mock/unit tests or local static validation unless otherwise stated. Th
 
 - Implemented locally: YES
 - Mock-tested: YES
-- Live Jira verified: NO
-- Deployment verified: NO
-- Installation verified: NO
+- Live Jira verified: YES — live CLSD-1 evidence retrieved
+- Deployment verified: YES — development version 2.16.0
+- Installation verified: YES — demo-site installation up-to-date
 
-No live site, deployment, installation, or Jira mutation evidence exists.
+Live development site, deployment, installation, and resolver evidence now exist for CLSD-1.
 
 ## Remaining limitations
 
-- Live Forge resolver context and live Jira API payload behavior remain unverified.
+- Live Forge resolver context and live Jira API payload behavior are verified for CLSD-1.
 - The generic `analyzeImpact` and `assessReleaseRisk` resolvers accept caller-supplied tenant-tagged graph data and do not yet use server-owned persisted graph retrieval.
 - Graph state remains in-memory.
+- Persistence is not a verified Phase 2 requirement; the roadmap defers persistent history until a product requirement justifies it.
 - Real permission-denied, tenant isolation and rate-limit behavior require an authorized Jira test site.
 - Timeout implementation passes `AbortSignal` to Forge Jira request options and bounds waiting; remote cancellation/completion cannot be guaranteed beyond the SDK boundary.
 - `ContextGraph` rejects the 501st distinct edge and conflicts with duplicate edge IDs.
-- Development toolchain audit findings remain documented and unresolved without forced incompatible remediation.
+- Development toolchain audit findings remain unresolved. The automatic all-findings remediation would downgrade Forge CLI to 10.13.6; this breaking downgrade was not applied.
 
 ## Files changed
 
-Implementation and test files:
+This is the actual current working-tree inventory, not the full historical Phase 2 implementation inventory:
 
-- `src/backend/connectors/jira.ts`
-- `src/backend/index.ts`
-- `src/domain/contextGraph.ts`
-- `src/domain/contracts.ts`
-- `src/domain/jiraIssueIntelligence.ts`
-- `src/frontend/src/main.tsx`
-- `src/frontend/src/state.ts`
-- `src/frontend/src/styles.css`
-- `tests/domain.test.ts`
-- `tests/frontendState.test.ts`
-
-Documentation files:
-
+- `README.md`
 - `docs/CODEGEIST_2026_REQUIREMENTS.md`
-- `docs/CODEGEIST_ROADMAP.md`
+- `docs/DEPENDENCY_LICENSE_INVENTORY.md`
+- `docs/FINAL_PROJECT_COMPLETION_REPORT.md` (new)
 - `docs/IMPLEMENTATION_TRACKER.md`
 - `docs/JUDGE_SCORECARD.md`
-- `docs/TEST_EVIDENCE.md`
-- `docs/SECURITY_AUDIT.md`
-- `docs/PHASE_1_COMPLETION_REPORT.md`
 - `docs/PHASE_2_COMPLETION_REPORT.md`
+- `docs/SECURITY_AUDIT.md`
+- `docs/TEST_EVIDENCE.md`
+- `package-lock.json`
+- `package.json`
+- `src/backend/index.ts`
+- `src/domain/contextGraph.ts`
+- `src/domain/intelligence.ts`
+- `src/domain/jiraIssueIntelligence.ts`
+- `src/frontend/src/main.tsx`
+- `src/frontend/src/styles.css`
+- `tests/domain.test.ts`
 
 ## Completion decision
 
-**IMPLEMENTATION COMPLETE — LIVE VERIFICATION BLOCKED**
+**LIVE JIRA VERIFIED**
 
-All independently achievable Phase 2 implementation, local security, domain, frontend-state, and test work has been completed. Live Jira and judge-installation acceptance require explicit owner authorization and an authorized Jira development site.
+All independently achievable Phase 2 implementation, local security, domain, frontend-state, live Jira, and test work has been completed.

@@ -54,14 +54,22 @@ export async function handleJiraIssueIntelligence(
       try {
         const resolverUrl = new URL(context.siteUrl);
         const issueUrl = new URL(issue.self);
-        const allowedResolver = resolverUrl.protocol === "https:" &&
+        const allowedResolver =
+          resolverUrl.protocol === "https:" &&
           resolverUrl.username === "" &&
           resolverUrl.password === "" &&
           resolverUrl.port === "" &&
           resolverUrl.search === "" &&
           resolverUrl.hash === "" &&
           (!resolverUrl.pathname || resolverUrl.pathname === "/");
-        if (!allowedResolver || resolverUrl.origin !== issueUrl.origin) {
+        const proxyMatch = issueUrl.hostname === "api.atlassian.com"
+          ? issueUrl.pathname.match(/^\/ex\/jira\/([^/]+)\//)
+          : null;
+        const tenantMatches =
+          issueUrl.hostname === "api.atlassian.com"
+            ? proxyMatch?.[1] === tenantId
+            : resolverUrl.origin === issueUrl.origin;
+        if (!allowedResolver || !tenantMatches) {
           return {
             status: "error",
             code: "ISSUE_CONTEXT_MISMATCH",
@@ -91,6 +99,7 @@ export async function handleJiraIssueIntelligence(
         accountId,
         issue,
         observedAt,
+        context?.siteUrl,
       ),
     };
     const validated = JiraIssueIntelligenceResponseSchema.safeParse(response);

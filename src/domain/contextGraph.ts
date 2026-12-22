@@ -1,5 +1,5 @@
 import Graph from "graphology";
-import type { Artifact, Relationship } from "./contracts";
+import { ArtifactSchema, RelationshipSchema, TrustedJiraEvidenceSchema, type Artifact, type Relationship } from "./contracts";
 
 function stableValue(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "undefined";
@@ -37,6 +37,8 @@ export class ContextGraph {
   constructor(private readonly tenantId: string) {}
 
   addArtifact(artifact: Artifact): void {
+    const parsed = ArtifactSchema.safeParse(artifact);
+    if (!parsed.success) throw new Error("Invalid graph artifact");
     if (artifact.tenantId !== this.tenantId) {
       throw new Error("Tenant mismatch");
     }
@@ -58,6 +60,15 @@ export class ContextGraph {
   }
 
   addRelationship(relationship: Relationship): void {
+    const parsed = RelationshipSchema.safeParse(relationship);
+    if (!parsed.success) throw new Error("Invalid graph relationship");
+    for (const evidence of parsed.data.evidence) {
+      if (evidence.status === "confirmed" &&
+          (evidence.sourceType === "jira_issue" || evidence.sourceType === "jira_link") &&
+          !TrustedJiraEvidenceSchema.safeParse(evidence).success) {
+        throw new Error("Trusted Jira relationship evidence required");
+      }
+    }
     if (relationship.tenantId !== this.tenantId) {
       throw new Error("Tenant mismatch");
     }
@@ -93,6 +104,7 @@ export class ContextGraph {
       return;
     }
     this.graph.addEdgeWithKey(relationship.id, relationship.sourceId, relationship.targetId, {
+      tenantId: relationship.tenantId,
       kind: relationship.kind,
       weight: relationship.weight,
       evidence: relationship.evidence,
@@ -107,6 +119,49 @@ export class ContextGraph {
   impactedBy(artifactId: string): Artifact[] {
     if (!this.graph.hasNode(artifactId)) return [];
     return this.graph.inNeighbors(artifactId).map((id) => this.graph.getNodeAttributes(id) as Artifact);
+  }
+
+  dependencyClosure(artifactId: string): Artifact[] {
+    return this.traverseClosure(artifactId, "out");
+  }
+
+  impactedClosure(artifactId: string): Artifact[] {
+    return this.traverseClosure(artifactId, "in");
+  }
+
+  private traverseClosure(artifactId: string, direction: "in" | "out"): Artifact[] {
+    if (!this.graph.hasNode(artifactId)) return [];
+    const visited = new Set<string>([artifactId]);
+    const pending = [artifactId];
+    while (pending.length > 0) {
+      const current = pending.shift();
+      if (!current) continue;
+      const neighbors = direction === "out"
+        ? this.graph.outNeighbors(current)
+        : this.graph.inNeighbors(current);
+      for (const neighbor of neighbors) {
+        if (visited.has(neighbor)) continue;
+        visited.add(neighbor);
+        pending.push(neighbor);
+      }
+    }
+    visited.delete(artifactId);
+    return [...visited].sort().map((id) => this.graph.getNodeAttributes(id) as Artifact);
+  }
+
+  hasCycle(): boolean {
+    const state = new Map<string, "visiting" | "visited">();
+    const visit = (nodeId: string): boolean => {
+      if (state.get(nodeId) === "visiting") return true;
+      if (state.get(nodeId) === "visited") return false;
+      state.set(nodeId, "visiting");
+      for (const neighbor of this.graph.outNeighbors(nodeId)) {
+        if (visit(neighbor)) return true;
+      }
+      state.set(nodeId, "visited");
+      return false;
+    };
+    return this.graph.nodes().some((nodeId) => visit(nodeId));
   }
 
   neighbors(artifactId: string): Artifact[] {

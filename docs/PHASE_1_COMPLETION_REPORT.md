@@ -11,7 +11,7 @@ This report distinguishes implementation status from external acceptance:
 - **Externally verified:** no live Jira, installed-panel, or deployed-app verification evidence exists.
 - **Deferred:** Confluence, Bitbucket, Teamwork Graph, Rovo Agent, and MCP are not active.
 
-The implemented Phase 1 boundary is Jira-only. The Jira issue panel, Jira issue retrieval, Jira search, evidence, and issue intelligence remain active. Deployment was not performed, and live Jira acceptance remains blocked because no authorized Jira test site was used.
+The implemented Phase 1 boundary is Jira-only. The Jira issue panel, Jira issue retrieval, Jira search, evidence, and issue intelligence remain active. Deployment and installation are now verified on the authorized Jira demo site, and live CLSD-1 evidence retrieval is verified.
 
 Confluence, Bitbucket, Teamwork Graph, Rovo Agent, and MCP integrations are deferred. No deferred integration is enabled by its connector source or domain types. The preserved Bitbucket connector is outside the active Forge `src/` tree.
 

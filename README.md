@@ -150,11 +150,13 @@ This workflow requires a live Forge installation and authorized Jira site.
 
 ## Limitations
 
-- Live Jira access is not yet verified.
-- Deployment and app installation are not verified.
+- Live browser Jira issue REST access and deployed app UI are verified on the authorized demo site.
+- Live Forge resolver Jira evidence is verified for CLSD-1 in the development deployment.
+- Development deployment and app installation are verified.
 - Graph and evidence state are in-memory.
 - Real permission-denied, tenant, and rate-limit behavior require an authenticated test site.
-- The development Forge CLI toolchain retains a temporary high/moderate dependency-audit risk; it is documented and has not been resolved through incompatible forced fixes.
+- The full and production npm audits currently report 0 findings after removing the unnecessary project-local Forge CLI package.
+- Forge CLI 16.2.0 is an externally managed global tool. It is not pinned or audited in the project lockfile.
 
 ## Security considerations
 
@@ -176,5 +178,9 @@ ContextForge AI is licensed under the MIT License in [LICENSE](LICENSE). Third-p
 - [Codegeist requirements alignment](docs/CODEGEIST_2026_REQUIREMENTS.md)
 - [Competition roadmap](docs/CODEGEIST_ROADMAP.md)
 - [Internal judge scorecard](docs/JUDGE_SCORECARD.md)
+- [Submission description](docs/SUBMISSION_DESCRIPTION.md)
+- [Judge installation guide](docs/JUDGE_INSTALLATION_GUIDE.md)
+- [Four-minute demo script](docs/DEMO_SCRIPT.md)
+- [Submission package checklist](docs/SUBMISSION_PACKAGE_CHECKLIST.md)
 
 These documents separate verified implementation evidence from planned, deferred and submission work. Live Jira, deployment, installation and bonus prize functionality remain unverified until independently evidenced.

@@ -10,8 +10,9 @@ export interface RiskFinding {
 
 export function analyzeDependencies(graph: ContextGraph, artifactId: string) {
   return {
-    dependencies: graph.dependenciesOf(artifactId).map((artifact) => artifact.id),
-    impacted: graph.impactedBy(artifactId).map((artifact) => artifact.id),
+    dependencies: graph.dependencyClosure(artifactId).map((artifact) => artifact.id),
+    impacted: graph.impactedClosure(artifactId).map((artifact) => artifact.id),
+    cycleDetected: graph.hasCycle(),
   };
 }
 

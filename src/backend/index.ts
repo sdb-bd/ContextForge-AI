@@ -53,7 +53,8 @@ resolver.define("searchContext", async ({ payload, context }) => {
 
 resolver.define("analyzeImpact", async ({ payload, context }) => {
   const tenantId = context?.cloudId;
-  if (!tenantId) throw new Error("A tenant is required");
+  const accountId = context?.accountId;
+  if (!tenantId?.trim() || !accountId?.trim()) throw new Error("A tenant and invoking user are required");
   const input = z.object({
     artifactId: z.string().min(1),
     artifacts: z.array(z.object({ id: z.string(), tenantId: z.string(), kind: z.enum(["issue", "page", "repository", "pull_request", "commit", "decision", "service"]), title: z.string(), source: Phase1SourceSchema }).strict()).max(250).default([]),
@@ -74,7 +75,8 @@ resolver.define("analyzeImpact", async ({ payload, context }) => {
 
 resolver.define("assessReleaseRisk", async ({ payload, context }) => {
   const tenantId = context?.cloudId;
-  if (!tenantId) throw new Error("A tenant is required");
+  const accountId = context?.accountId;
+  if (!tenantId?.trim() || !accountId?.trim()) throw new Error("A tenant and invoking user are required");
   const input = RiskInput.parse(payload);
   if (input.artifact.tenantId !== tenantId) throw new Error("Tenant mismatch");
   const relationships = input.relationships.map((item) => ({
@@ -96,7 +98,8 @@ resolver.define("assessReleaseRisk", async ({ payload, context }) => {
 
 resolver.define("getEvidenceSummary", async ({ payload, context }) => {
   const tenantId = context?.cloudId;
-  if (!tenantId) throw new Error("A tenant is required");
+  const accountId = context?.accountId;
+  if (!tenantId?.trim() || !accountId?.trim()) throw new Error("A tenant and invoking user are required");
   const input = z.object({
     artifactIds: z.array(z.string().min(1)).max(100),
     evidence: z.array(CallerEvidenceSchema).default([]),

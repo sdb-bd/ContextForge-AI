@@ -5,8 +5,28 @@ import {
   initialJiraPanelState,
   successfulJiraPanelState,
   normalizeEvidenceProvenance,
+  extractJiraIssueContext,
 } from "../src/frontend/src/state";
 import { CallerEvidenceSchema, EvidenceSchema, TrustedJiraEvidenceSchema } from "../src/domain/contracts";
+
+test("frontend extracts supported Jira issue context shapes", () => {
+  for (const context of [
+    { extension: { issueKey: "CLSD-1", issueId: "10001" } },
+    { extension: { jira: { issueKey: "CLSD-1", issueId: "10001" } } },
+    { extension: { issue: { key: "CLSD-1", id: "10001" } } },
+    { extension: { issueContext: { issueKey: "CLSD-1", issueId: "10001" } } },
+  ]) {
+    assert.deepEqual(extractJiraIssueContext(context), {
+      issueKey: "CLSD-1",
+      issueId: "10001",
+    });
+  }
+});
+
+test("frontend rejects missing or malformed Jira issue context", () => {
+  assert.equal(extractJiraIssueContext({ extension: {} }), null);
+  assert.equal(extractJiraIssueContext({ extension: { issueKey: "../../CLSD-1" } }), null);
+});
 
 test("frontend starts in loading state", () => {
   assert.deepEqual(initialJiraPanelState(), {

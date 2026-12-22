@@ -21,6 +21,9 @@ export function isTrustedAtlassianHttpsUrl(value: string): boolean {
         url.hash !== "" ||
         url.hostname.endsWith(".")) return false;
     const hostname = url.hostname.toLowerCase();
+    if (hostname === "api.atlassian.com") {
+      return url.pathname.startsWith("/ex/jira/");
+    }
     if (hostname.endsWith(".atlassian.net")) {
       return hostname.length > ".atlassian.net".length;
     }

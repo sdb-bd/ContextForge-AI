@@ -1,12 +1,11 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { invoke, view } from "@forge/bridge";
 import { ReactFlow, Background, Controls, MiniMap, type Node, type Edge } from "@xyflow/react";
 import { z } from "zod";
 import { isTrustedAtlassianHttpsUrl, TrustedJiraEvidenceSchema } from "../../domain/contracts";
 import "@xyflow/react/dist/style.css";
 import "./styles.css";
-import { classifyJiraResolverResponse, initialJiraPanelState, successfulJiraPanelState, type JiraPanelLoadState } from "./state";
+import { classifyJiraResolverResponse, extractJiraIssueContext, initialJiraPanelState, successfulJiraPanelState, type JiraPanelLoadState } from "./state";
 
 interface Artifact {
   id: string;
@@ -38,7 +37,7 @@ interface IntelligenceResult {
   graph: { nodes: Array<Record<string, unknown>>; edges: unknown[] };
   completeness: { score: number; missing: string[] };
   risk: Array<{ code: string; severity: "low" | "medium" | "high"; summary: string; evidenceArtifactIds: string[]; basis: "source_confirmed" | "derived" | "inferred" | "missing_information" }>;
-  impact: { dependencies: string[]; impacted: string[] };
+  impact: { dependencies: string[]; impacted: string[]; cycleDetected: boolean };
   releaseReadiness: { status: "ready" | "blocked"; blockerCount: number };
 }
 
@@ -64,7 +63,7 @@ const IntelligenceResponseSchema = z.object({
     evidenceArtifactIds: z.array(z.string()),
     basis: z.enum(["source_confirmed", "derived", "inferred", "missing_information"]),
   })),
-  impact: z.object({ dependencies: z.array(z.string()), impacted: z.array(z.string()) }),
+  impact: z.object({ dependencies: z.array(z.string()), impacted: z.array(z.string()), cycleDetected: z.boolean() }),
   releaseReadiness: z.object({ status: z.enum(["ready", "blocked"]), blockerCount: z.number() }),
 });
 
@@ -84,6 +83,7 @@ function App() {
         issueKey: parsedIssueContext.issueKey,
         issueId: parsedIssueContext.issueId,
       };
+      const { invoke } = await import("@forge/bridge");
       const response = await invoke<IntelligenceResult | { status: string; code: string; message: string }>(
         "getJiraIssueIntelligence",
         payload,
@@ -113,14 +113,14 @@ function App() {
     let cancelled = false;
     void (async () => {
       try {
+        const { view } = await import("@forge/bridge");
         const context = await view.getContext();
-        const jira = context.extension?.jira as { issueKey?: string; issueId?: string | number } | undefined;
-        const rawIssueKey = jira?.issueKey ?? (context.extension?.issueKey as string | undefined);
-        const rawIssueId = jira?.issueId ?? (context.extension?.issueId as string | undefined);
-        const parsed = IssueContextSchema.safeParse({
-          issueKey: rawIssueKey,
-          issueId: rawIssueId ? String(rawIssueId) : undefined,
-        });
+        const extracted = extractJiraIssueContext(context);
+        if (!extracted) {
+          if (!cancelled) setLoadState({ kind: "empty", message: "Open this panel from a Jira issue to begin." });
+          return;
+        }
+        const parsed = IssueContextSchema.safeParse(extracted);
         if (!parsed.success) {
           if (!cancelled) setLoadState({ kind: "empty", message: "Open this panel from a Jira issue to begin." });
           return;
@@ -153,7 +153,7 @@ function App() {
           <p className="eyebrow">Engineering Decision Intelligence</p>
           <h1>ContextForge AI</h1>
         </div>
-        <span className={`status ${loadState.kind}`}>{loadState.message}</span>
+        <span className={`status ${loadState.kind}`} role="status" aria-live="polite">{loadState.message}</span>
       </header>
       {issueContext && (
         <section className="search">
@@ -179,7 +179,7 @@ function App() {
               </li>
               <li><strong>Context completeness</strong><small>{result.completeness.score}% · Missing: {result.completeness.missing.join(", ") || "none"}</small></li>
               <li><strong>Release readiness</strong><small>{result.releaseReadiness.status} · {result.releaseReadiness.blockerCount} high-severity blocker(s)</small></li>
-              <li><strong>Impact</strong><small>{result.impact.dependencies.length} dependencies · {result.impact.impacted.length} impacted</small></li>
+              <li><strong>Impact</strong><small>{result.impact.dependencies.length} dependencies · {result.impact.impacted.length} impacted · Cycle {result.impact.cycleDetected ? "detected" : "not detected"}</small></li>
             </ul>
           )}
           {result && result.risk.length > 0 && (

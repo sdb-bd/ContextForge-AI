@@ -31,3 +31,38 @@ aside a { color: #0c66e4; font-size: 13px; }
 .status.loading, .status.partial, .status.forbidden, .status.rate_limited, .status.error { background: #344563; }
 .overlay { position: absolute; z-index: 2; margin: 16px; padding: 8px 12px; border-radius: 4px; background: white; box-shadow: 0 2px 8px #091e4226; }
 .graph { position: relative; min-width: 0; background: #fafbfc; }
+
+@media (max-width: 760px) {
+  header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  h1 {
+    overflow-wrap: anywhere;
+  }
+
+  .status {
+    max-width: 100%;
+  }
+
+  .search > div {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .workspace {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+
+  aside {
+    border-right: 0;
+    border-bottom: 1px solid #dfe1e6;
+  }
+
+  .graph {
+    height: 420px;
+  }
+}

@@ -20,9 +20,8 @@ export const JiraIssueSchema = z.object({
   id: z.string().regex(/^\d+$/),
   key: z.string().regex(/^[A-Z][A-Z0-9_]*-\d+$/),
   self: z.string().superRefine((value, ctx) => {
-    let url: URL;
     try {
-      url = new URL(value);
+      new URL(value);
     } catch {
       ctx.addIssue({ code: "custom", message: "Malformed Jira API URL" });
       return;
@@ -57,8 +56,12 @@ export const JiraIssueSchema = z.object({
 }).passthrough().superRefine((issue, ctx) => {
   try {
     const selfUrl = new URL(issue.self);
-    if (selfUrl.pathname !== `/rest/api/3/issue/${issue.id}` &&
-        selfUrl.pathname !== `/rest/api/2/issue/${issue.id}`) {
+    const directIssuePath =
+      selfUrl.pathname === `/rest/api/3/issue/${issue.id}` ||
+      selfUrl.pathname === `/rest/api/2/issue/${issue.id}`;
+    const proxyIssuePath = /^\/ex\/jira\/[^/]+\/rest\/api\/(?:3|2)\/issue\/[^/]+\/?$/.test(selfUrl.pathname) &&
+      selfUrl.pathname.endsWith(`/issue/${issue.id}`);
+    if (!directIssuePath && !proxyIssuePath) {
       ctx.addIssue({ code: "custom", message: "Jira self URL does not match issue ID" });
     }
   } catch {
@@ -87,7 +90,7 @@ export class JiraConnectorError extends Error {
   }
 }
 
-const JIRA_REQUEST_TIMEOUT_MS = 8_000;
+const JIRA_REQUEST_TIMEOUT_MS = 15_000;
 const JIRA_RETRY_ATTEMPTS = 2;
 const JIRA_RETRY_DELAY_MS = 150;
 
@@ -104,7 +107,7 @@ export interface JiraRequestOptions {
 }
 
 export async function jiraRequest(
-  operation: (signal: AbortSignal) => Promise<JiraHttpResponse>,
+  operation: () => Promise<JiraHttpResponse>,
   options: JiraRequestOptions = {},
 ): Promise<JiraHttpResponse> {
   const timeoutMs = options.timeoutMs ?? JIRA_REQUEST_TIMEOUT_MS;
@@ -112,16 +115,14 @@ export async function jiraRequest(
   const retryDelayMs = options.retryDelayMs ?? JIRA_RETRY_DELAY_MS;
   let lastError: unknown;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
-    const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const timeout = new Promise<never>((_, reject) => {
         timer = setTimeout(() => {
-          controller.abort();
           reject(new JiraConnectorError("Jira request timed out", "bad_gateway", 504));
         }, timeoutMs);
       });
-      const response = await Promise.race([operation(controller.signal), timeout]);
+      const response = await Promise.race([operation(), timeout]);
       if (timer) clearTimeout(timer);
       if (response.status === 429 || (response.status >= 400 && response.status < 500)) {
         return response;
@@ -160,9 +161,9 @@ export class JiraConnector implements Connector {
       throw new JiraConnectorError("Invalid Jira issue key", "invalid_response", 400);
     }
     const fields = "summary,description,project,issuetype,priority,status,assignee,labels,updated,created,duedate,issuelinks";
-    const response = await jiraRequest((signal) => api.asUser(accountId).requestJira(
-      route`/rest/api/3/issue/${issueKey}?fields=${fields}`,
-      { signal },
+    const issueIdentifier = issueId ?? issueKey;
+    const response = await jiraRequest(() => api.asUser().requestJira(
+      route`/rest/api/3/issue/${issueIdentifier}?fields=${fields}`,
     ));
     if (response.status === 401 || response.status === 403) {
       throw new JiraConnectorError("The invoking user is not authorized to access this Jira issue", "forbidden", response.status);
@@ -192,11 +193,10 @@ export class JiraConnector implements Connector {
     return issue;
   }
 
-  async search(query: string, tenantId: string, accountId: string): Promise<Artifact[]> {
+  async search(query: string, tenantId: string, _accountId: string): Promise<Artifact[]> {
     if (!query.trim()) return [];
-    const response = await jiraRequest((signal) => api.asUser(accountId).requestJira(
+    const response = await jiraRequest(() => api.asUser().requestJira(
       route`/rest/api/3/search/jql?jql=${encodeURIComponent(query)}&fields=summary,updated&maxResults=25`,
-      { signal },
     ));
     if (response.status === 401 || response.status === 403) {
       throw new JiraConnectorError("The invoking user is not authorized to search Jira", "forbidden", response.status);

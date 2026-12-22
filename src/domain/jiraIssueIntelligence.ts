@@ -10,8 +10,17 @@ export const JiraIssueIntelligenceInputSchema = z.object({
 });
 
 export function parseTrustedJiraSourceOrigin(selfUrl: string): string {
+  if (!isTrustedAtlassianHttpsUrl(selfUrl)) {
+    throw new Error("Trusted Jira source URL required");
+  }
   const url = new URL(selfUrl);
   return url.origin;
+}
+
+export function normalizeJiraTimestamp(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? new Date(parsed).toISOString() : undefined;
 }
 
 export interface JiraIssueIntelligence {
@@ -32,6 +41,7 @@ export interface JiraIssueIntelligence {
   impact: {
     dependencies: string[];
     impacted: string[];
+    cycleDetected: boolean;
   };
   releaseReadiness: {
     status: "ready" | "blocked";
@@ -61,7 +71,7 @@ export const JiraIssueIntelligenceResponseSchema = z.object({
     evidenceArtifactIds: z.array(z.string()),
     basis: z.enum(["source_confirmed", "derived", "inferred", "missing_information"]),
   })),
-  impact: z.object({ dependencies: z.array(z.string()), impacted: z.array(z.string()) }),
+  impact: z.object({ dependencies: z.array(z.string()), impacted: z.array(z.string()), cycleDetected: z.boolean() }),
   releaseReadiness: z.object({ status: z.enum(["ready", "blocked"]), blockerCount: z.number().min(0) }),
 });
 
@@ -70,6 +80,7 @@ export function buildJiraIssueIntelligence(
   accountId: string,
   issue: JiraIssue,
   observedAt: string,
+  siteUrl?: string,
 ): JiraIssueIntelligence {
   const missing: string[] = [];
   const fields = issue.fields;
@@ -81,7 +92,17 @@ export function buildJiraIssueIntelligence(
   if (!fields.labels?.length) missing.push("labels");
 
   const score = Math.round(((6 - missing.length) / 6) * 100);
-  const trustedSiteUrl = parseTrustedJiraSourceOrigin(issue.self);
+  let trustedSiteUrl: string;
+  if (siteUrl) {
+    try {
+      if (!isTrustedAtlassianHttpsUrl(siteUrl)) throw new Error("Invalid trusted Jira site");
+      trustedSiteUrl = new URL(siteUrl).origin;
+    } catch {
+      throw new Error("Trusted Jira source URL required");
+    }
+  } else {
+    trustedSiteUrl = parseTrustedJiraSourceOrigin(issue.self);
+  }
   const sourceUrl = `${trustedSiteUrl}/browse/${encodeURIComponent(issue.key)}`;
   const evidence: Evidence[] = [{
     artifactId: `jira:${issue.key}`,
@@ -101,7 +122,7 @@ export function buildJiraIssueIntelligence(
     title: fields.summary,
     source: "jira",
     sourceUrl,
-    updatedAt: fields.updated,
+    updatedAt: normalizeJiraTimestamp(fields.updated),
     metadata: {
       issueKey: issue.key,
       jiraId: issue.id,
@@ -204,8 +225,9 @@ export function buildJiraIssueIntelligence(
   }
 
   const blockersCount = risk.filter((finding) => finding.severity === "high").length;
-  const dependencies = graph.dependenciesOf(artifact.id).map((item) => item.id);
-  const impacted = graph.impactedBy(artifact.id).map((item) => item.id);
+  const dependencies = graph.dependencyClosure(artifact.id).map((item) => item.id);
+  const impacted = graph.impactedClosure(artifact.id).map((item) => item.id);
+  const cycleDetected = graph.hasCycle();
 
   return {
     artifact,
@@ -213,7 +235,7 @@ export function buildJiraIssueIntelligence(
     graph: graph.export(),
     completeness: { score, missing },
     risk,
-    impact: { dependencies, impacted },
+    impact: { dependencies, impacted, cycleDetected },
     releaseReadiness: {
       status: blockersCount === 0 ? "ready" : "blocked",
       blockerCount: blockersCount,
